@@ -2,7 +2,7 @@
 
 Lyrics, scripture and backgrounds on a projector, from a Windows laptop.
 
-**Download:** go to *Releases* and get `EasyPresent-Setup.exe` (or `EasyPresent-Portable.zip`, which needs no install).
+**Download:** go to *Releases* and get `EasyPresent-Setup.exe`, the installer.
 Windows 10 or 11, 64-bit. Nothing else needs installing.
 
 ## Publishing a new version (maintainer)
