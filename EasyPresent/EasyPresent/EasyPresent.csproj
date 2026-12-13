@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName>EasyPresent</AssemblyName>
+    <RootNamespace>EasyPresent</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\EasyPresent.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>EasyPresent</Product>
+    <!-- WPF0001: the dark Fluent theme API is marked "experimental" by Microsoft. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- Faster startup and steadier frame times -->
+    <TieredPGO>true</TieredPGO>
+    <TieredCompilation>true</TieredCompilation>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The Bible files that come with the app are copied next to EasyPresent.exe -->
+    <None Update="Bibles\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
