@@ -1,0 +1,1 @@
+Bible files go in this folder.
