@@ -224,6 +224,19 @@ public sealed class AssetLibrary
     public List<AssetFolder> Folders { get; set; } = new();
 }
 
+/// <summary>One scripture that was shown, remembered so it can be shown again with a double-click.</summary>
+public sealed class BibleHistoryEntry
+{
+    public string Abbr { get; set; } = "";
+    public string BookName { get; set; } = "";
+    public int Canon { get; set; }
+    public int Chapter { get; set; }
+    public string Range { get; set; } = "";
+
+    public string Title => $"{BookName} {Chapter}:{Range}";
+    public string Key => $"{Abbr}|{BookName}|{Chapter}|{Range}";
+}
+
 /// <summary>How scripture looks on the screen: verse text and its reference are styled and placed separately.</summary>
 public sealed class ScriptureSettings
 {
@@ -291,6 +304,9 @@ public sealed class AppSettings
     public bool BibleShowReference { get; set; } = true;
     public bool BibleShowVersion { get; set; } = true;
     public bool BibleShowNumbers { get; set; }
+
+    /// <summary>Scriptures that were put on the screen, newest first, so they can be picked again later.</summary>
+    public List<BibleHistoryEntry> BibleHistory { get; set; } = new();
 
     /// <summary>Folder (in the Assets tab) that was open last time.</summary>
     public string LastAssetFolder { get; set; }
