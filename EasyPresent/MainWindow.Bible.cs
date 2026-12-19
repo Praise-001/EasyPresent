@@ -64,6 +64,8 @@ public partial class MainWindow
         _bibleHistory.CollectionChanged += (_, _) => BibleHistoryEmpty.Visibility = _bibleHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         BibleHistoryEmpty.Visibility = _bibleHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        InitBibleSearch();
+
         _rebuildTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _rebuildTimer.Tick += (_, _) => { _rebuildTimer.Stop(); RebuildPassage(); };
 
@@ -165,6 +167,8 @@ public partial class MainWindow
 
         // Keep the same verses highlighted in the new version.
         foreach (var row in _verseRows.Where(v => picked.Contains(v.Number))) BibleVerseList.SelectedItems.Add(row);
+
+        if (BibleSearchPanel.Visibility == Visibility.Visible) RunBibleSearch(); // the search is of the open version
     }
 
     /// <summary>Double-click on a version: if a verse is on the screen, show that same verse in this version.</summary>
@@ -202,8 +206,9 @@ public partial class MainWindow
             return;
         }
 
-        if (_passageWhole) LoadPassage(_verseRows.ToList(), rows[0].Number, live: true); // keep the whole chapter for NEXT
-        else LoadPassage(rows, rows[0].Number, live: true);
+        string asked = BiblePassage.Range(rows.Select(r => r.Number));
+        if (_passageWhole) LoadPassage(_verseRows.ToList(), rows[0].Number, live: true, asked); // keep the whole chapter for NEXT
+        else LoadPassage(rows, rows[0].Number, live: true, asked);
         foreach (var row in rows) BibleVerseList.SelectedItems.Add(row);
     }
 
@@ -314,7 +319,7 @@ public partial class MainWindow
             Status("Click a verse first (or type a place such as John 3:16 and press Enter).");
             return;
         }
-        if (chosen.Count == 1) LoadPassage(_verseRows.ToList(), chosen[0].Number, live: true);
+        if (chosen.Count == 1) LoadPassage(_verseRows.ToList(), chosen[0].Number, live: true, chosen[0].Number.ToString());
         else LoadPassage(chosen, chosen[0].Number, live: true);
     }
 
@@ -387,7 +392,7 @@ public partial class MainWindow
         return (text, reference);
     }
 
-    private void LoadPassage(List<VerseRow> rows, int? startVerse, bool live)
+    private void LoadPassage(List<VerseRow> rows, int? startVerse, bool live, string asked = null)
     {
         var book = CurrentBook;
         if (book == null || rows.Count == 0) return;
@@ -415,22 +420,25 @@ public partial class MainWindow
 
         int index = startVerse == null ? 0 : Math.Max(0, slides.FindIndex(s => BiblePassage.ParseRange(s.Label).Contains(startVerse.Value)));
         GoToSlide(Math.Min(index, _slides.Count - 1));
+
+        // What goes in the Recent list is what was asked for: the chosen verse, or the chosen verses together.
+        AddBibleHistory(asked ?? BiblePassage.Range(rows.Select(r => r.Number)));
         SlideList.Focus(); // so the arrow keys / NEXT keep reading from here
     }
 
     // ------------------------------------------------------------------ recent scriptures
 
-    /// <summary>Remembers the scripture that has just gone on the screen (called for every Bible slide that goes live).</summary>
-    private void AddBibleHistory(Slide slide)
+    /// <summary>Remembers a scripture you asked for (not each verse that NEXT then moves on to).</summary>
+    private void AddBibleHistory(string range)
     {
-        if (_passageBook == null || _passageVersion == null || string.IsNullOrWhiteSpace(slide.Label)) return;
+        if (_passageBook == null || _passageVersion == null || string.IsNullOrWhiteSpace(range)) return;
         var entry = new BibleHistoryEntry
         {
             Abbr = _passageVersion.Abbr,
             BookName = _passageBook.Name,
             Canon = _passageBook.Canon,
             Chapter = _passageChapter,
-            Range = slide.Label,
+            Range = range,
         };
 
         // Showing the same place again just moves it back to the top.

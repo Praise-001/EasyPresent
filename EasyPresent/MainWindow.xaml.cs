@@ -340,7 +340,6 @@ public partial class MainWindow : Window
             SetGlitch(false); // glitch was only meant for the previous slide
 
         UpdateScriptureBackground(_slideSource == SlideSource.Bible);
-        if (_slideSource == SlideSource.Bible) AddBibleHistory(slide);
         var (stageText, stageRef) = StageTextFor(slide);
         _stage.SetText(stageText, stageRef, _slideSource == SlideSource.Bible);
         if (!_stage.TextVisible) _stage.SetTextVisible(true);
@@ -372,6 +371,11 @@ public partial class MainWindow : Window
                     BibleRefBox.SelectAll();
                     e.Handled = true;
                     break;
+                case Key.F when BibleTab.IsSelected:
+                    BibleSearchBox.Focus();
+                    BibleSearchBox.SelectAll();
+                    e.Handled = true;
+                    break;
             }
             return;
         }
@@ -380,7 +384,7 @@ public partial class MainWindow : Window
         var focus = Keyboard.FocusedElement as DependencyObject;
         if (focus is TextBoxBase) return;                                // typing
         if (focus is ComboBox { IsDropDownOpen: true }) return;
-        bool inLists = focus != null && (SongList.IsAncestorOf(focus) || VideoList.IsAncestorOf(focus) || ImageList.IsAncestorOf(focus) || PresList.IsAncestorOf(focus) || MediaCategoryList.IsAncestorOf(focus) || AssetList.IsAncestorOf(focus) || AssetFolderList.IsAncestorOf(focus) || BibleBookList.IsAncestorOf(focus) || BibleChapterList.IsAncestorOf(focus) || BibleVerseList.IsAncestorOf(focus));
+        bool inLists = focus != null && (SongList.IsAncestorOf(focus) || VideoList.IsAncestorOf(focus) || ImageList.IsAncestorOf(focus) || PresList.IsAncestorOf(focus) || MediaCategoryList.IsAncestorOf(focus) || AssetList.IsAncestorOf(focus) || AssetFolderList.IsAncestorOf(focus) || BibleBookList.IsAncestorOf(focus) || BibleChapterList.IsAncestorOf(focus) || BibleVerseList.IsAncestorOf(focus) || BibleVersionList.IsAncestorOf(focus) || BibleHistoryList.IsAncestorOf(focus) || BibleSearchList.IsAncestorOf(focus));
 
         if (e.Key == Key.Enter && focus != null && SongList.IsAncestorOf(focus))
         {
