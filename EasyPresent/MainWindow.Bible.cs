@@ -36,6 +36,8 @@ public partial class MainWindow
     private BibleBook _passageBook;
     private BibleVersion _passageVersion;
     private DispatcherTimer _rebuildTimer;
+    private readonly System.Collections.ObjectModel.ObservableCollection<BibleHistoryEntry> _bibleHistory = new();
+    private const int MaxBibleHistory = 40;
 
     private BibleBook CurrentBook => _bible != null && BibleBookList.SelectedIndex >= 0 && BibleBookList.SelectedIndex < _bible.Books.Count
         ? _bible.Books[BibleBookList.SelectedIndex] : null;
@@ -53,6 +55,14 @@ public partial class MainWindow
         BibleBookList.ItemContainerStyle = CompactItemStyle(2);
         BibleChapterList.ItemContainerStyle = CompactItemStyle(1);
         BibleVerseList.ItemContainerStyle = CompactItemStyle(1);
+
+        // The list of scriptures already put on the screen (kept between sessions).
+        foreach (var h in _settings.BibleHistory ?? new List<BibleHistoryEntry>())
+            if (h != null && !string.IsNullOrWhiteSpace(h.BookName) && !string.IsNullOrWhiteSpace(h.Range)) _bibleHistory.Add(h);
+        BibleHistoryList.ItemsSource = _bibleHistory;
+        BibleHistoryList.ItemContainerStyle = CompactItemStyle(3);
+        _bibleHistory.CollectionChanged += (_, _) => BibleHistoryEmpty.Visibility = _bibleHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        BibleHistoryEmpty.Visibility = _bibleHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         _rebuildTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _rebuildTimer.Tick += (_, _) => { _rebuildTimer.Stop(); RebuildPassage(); };
@@ -406,6 +416,101 @@ public partial class MainWindow
         int index = startVerse == null ? 0 : Math.Max(0, slides.FindIndex(s => BiblePassage.ParseRange(s.Label).Contains(startVerse.Value)));
         GoToSlide(Math.Min(index, _slides.Count - 1));
         SlideList.Focus(); // so the arrow keys / NEXT keep reading from here
+    }
+
+    // ------------------------------------------------------------------ recent scriptures
+
+    /// <summary>Remembers the scripture that has just gone on the screen (called for every Bible slide that goes live).</summary>
+    private void AddBibleHistory(Slide slide)
+    {
+        if (_passageBook == null || _passageVersion == null || string.IsNullOrWhiteSpace(slide.Label)) return;
+        var entry = new BibleHistoryEntry
+        {
+            Abbr = _passageVersion.Abbr,
+            BookName = _passageBook.Name,
+            Canon = _passageBook.Canon,
+            Chapter = _passageChapter,
+            Range = slide.Label,
+        };
+
+        // Showing the same place again just moves it back to the top.
+        var same = _bibleHistory.Where(h => h.Key == entry.Key).ToList();
+        if (same.Count == 1 && ReferenceEquals(_bibleHistory[0], same[0])) return;
+        foreach (var h in same) _bibleHistory.Remove(h);
+        _bibleHistory.Insert(0, entry);
+        while (_bibleHistory.Count > MaxBibleHistory) _bibleHistory.RemoveAt(_bibleHistory.Count - 1);
+
+        _settings.BibleHistory = _bibleHistory.ToList();
+        MarkSettingsDirty();
+    }
+
+    private void BibleHistory_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        var item = ItemsControl.ContainerFromElement(BibleHistoryList, e.OriginalSource as DependencyObject) as ListBoxItem;
+        if (item?.DataContext is BibleHistoryEntry h) ShowHistoryEntry(h);
+    }
+
+    private void BibleHistory_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && BibleHistoryList.SelectedItem is BibleHistoryEntry h)
+        {
+            e.Handled = true;
+            ShowHistoryEntry(h);
+        }
+        else if (e.Key == Key.Delete && BibleHistoryList.SelectedItem is BibleHistoryEntry gone)
+        {
+            e.Handled = true;
+            _bibleHistory.Remove(gone);
+            _settings.BibleHistory = _bibleHistory.ToList();
+            MarkSettingsDirty();
+        }
+    }
+
+    private void BibleHistoryClear_Click(object sender, RoutedEventArgs e)
+    {
+        _bibleHistory.Clear();
+        _settings.BibleHistory = new List<BibleHistoryEntry>();
+        MarkSettingsDirty();
+    }
+
+    /// <summary>Puts a remembered scripture back on the screen, in the version it was shown in.</summary>
+    private void ShowHistoryEntry(BibleHistoryEntry h)
+    {
+        EnsureBibleLoaded();
+        if (_bible == null) return;
+
+        // Same version as before, when it is still installed.
+        var src = _bibleSources.FirstOrDefault(s => string.Equals(s.Abbr, h.Abbr, StringComparison.OrdinalIgnoreCase));
+        if (src != null && !string.Equals(_bible.Abbr, src.Abbr, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!OpenVersion(src)) return;
+            _bibleBusy = true;
+            BibleVersionList.SelectedItem = src;
+            _bibleBusy = false;
+        }
+
+        int bi = h.Canon > 0
+            ? _bible.Books.FindIndex(b => b.Canon == h.Canon)
+            : _bible.Books.FindIndex(b => string.Equals(b.Name, h.BookName, StringComparison.OrdinalIgnoreCase));
+        if (bi < 0)
+        {
+            Status($"{h.BookName} is not in {_bible.Abbr}.");
+            return;
+        }
+
+        NavigateBible(bi, h.Chapter);
+        var wanted = BiblePassage.ParseRange(h.Range);
+        var rows = _verseRows.Where(v => wanted.Contains(v.Number)).ToList();
+        if (rows.Count == 0)
+        {
+            Status($"{h.Title} is not in {_bible.Abbr}.");
+            return;
+        }
+
+        BibleVerseList.SelectedItems.Clear();
+        foreach (var row in rows) BibleVerseList.SelectedItems.Add(row);
+        ShowSelectedVerses();
+        if (src == null) Status($"{h.Abbr} is no longer installed, so {h.Title} is shown in {_bible.Abbr}.");
     }
 
     /// <summary>Asks for the passage in the Slides list to be rebuilt shortly (after the options changed).</summary>

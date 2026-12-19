@@ -340,6 +340,7 @@ public partial class MainWindow : Window
             SetGlitch(false); // glitch was only meant for the previous slide
 
         UpdateScriptureBackground(_slideSource == SlideSource.Bible);
+        if (_slideSource == SlideSource.Bible) AddBibleHistory(slide);
         var (stageText, stageRef) = StageTextFor(slide);
         _stage.SetText(stageText, stageRef, _slideSource == SlideSource.Bible);
         if (!_stage.TextVisible) _stage.SetTextVisible(true);

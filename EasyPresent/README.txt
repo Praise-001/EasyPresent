@@ -71,6 +71,9 @@ HOW IT WORKS
   - Choosing a lyric slide takes the presentation page off the screen automatically.
 - Style tab > Appearance: Light (default), Dark or System default (follows Windows). Only the control
   panel changes; the projector output is never affected.
+- Bible tab > RECENT (under the Book and Chapter lists): every scripture you put on the screen is added here, newest
+  first, and kept between sessions. Double-click one (or press Enter) to show it again in the version it was shown in.
+  Delete removes the selected one, Clear empties the list, and the bar above the list can be dragged to resize it.
 - Style tab > Text style: font, size, bold/italic, colour, outline, shadow, 3x3 position, fade.
   There is also a switch there: "Hide the text when a picture is shown". With it on (the default), choosing a
   picture from Media or Assets takes the lyrics / verse off so the picture covers the whole screen.
