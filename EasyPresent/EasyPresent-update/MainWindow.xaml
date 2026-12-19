@@ -1,0 +1,682 @@
+<Window x:Class="EasyPresent.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:EasyPresent"
+        Title="EasyPresent" Width="1440" Height="880" MinWidth="1100" MinHeight="680"
+        Background="{DynamicResource AppBg}" Foreground="{DynamicResource TextPrimary}" FontSize="13" UseLayoutRounding="True"
+        PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing" Loaded="Window_Loaded">
+
+    <Grid Margin="8">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="620"/>
+            <ColumnDefinition Width="6"/>
+            <ColumnDefinition x:Name="RightCol" Width="470" MinWidth="400"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ============================ LEFT + MIDDLE: MAIN SECTIONS ============================ -->
+        <TabControl Grid.Column="0" x:Name="MainTabs" FontSize="14">
+
+            <!-- ==== SONGS ==== -->
+            <TabItem Header="Songs">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="SongbookCol" Width="270" MinWidth="200"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="*" MinWidth="300"/>
+                    </Grid.ColumnDefinitions>
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+        <!-- ============================ LEFT: SONGBOOK ============================ -->
+        <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                    <TextBlock x:Name="SongCountText" DockPanel.Dock="Right" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
+                    <TextBlock Text="SONGBOOK" Style="{StaticResource SectionTitle}" Margin="0"/>
+                </DockPanel>
+                <TextBox x:Name="SongSearchBox" Grid.Row="1" Margin="0,0,0,6" Padding="4,4"
+                         ToolTip="Search by title, number or any words in the lyrics"/>
+                <ListBox x:Name="SongList" Grid.Row="2" DisplayMemberPath="DisplayTitle" FontSize="13.5"
+                         SelectionChanged="SongList_SelectionChanged"
+                         VirtualizingStackPanel.IsVirtualizing="True"
+                         VirtualizingStackPanel.VirtualizationMode="Recycling"/>
+                <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Margin="2" x:Name="NewSongBtn" Content="+ New song  (Ctrl+N)" Click="NewSong_Click"/>
+                    <Button Margin="2" x:Name="DeleteSongBtn" Content="Delete" Click="DeleteSong_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+<Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Number" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox Grid.Column="1" Padding="3" IsEnabled="{Binding SelectedItem, ElementName=SongList, Converter={x:Static local:NotNullConverter.Instance}}"
+                                 Text="{Binding SelectedItem.Number, ElementName=SongList, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Grid.Column="2" Text="Title" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                        <TextBox x:Name="TitleBox" Grid.Column="3" Padding="3" FontWeight="SemiBold"
+                                 IsEnabled="{Binding SelectedItem, ElementName=SongList, Converter={x:Static local:NotNullConverter.Instance}}"
+                                 Text="{Binding SelectedItem.Title, ElementName=SongList, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+
+                    <Grid Grid.Row="1" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Author" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox Grid.Column="1" Padding="3"
+                                 IsEnabled="{Binding SelectedItem, ElementName=SongList, Converter={x:Static local:NotNullConverter.Instance}}"
+                                 Text="{Binding SelectedItem.Author, ElementName=SongList, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+
+                    <WrapPanel Grid.Row="2" Margin="0,0,0,4">
+                        <TextBlock Text="Insert label:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <Button Margin="2" Content="[Verse]" Click="InsertVerse_Click"/>
+                        <Button Margin="2" Content="[Chorus]" Click="InsertChorus_Click"/>
+                        <Button Margin="2" Content="[Bridge]" Click="InsertBridge_Click"/>
+                        <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0"
+                                   Text="A blank line starts a new slide. Everything saves automatically."/>
+                    </WrapPanel>
+
+                    <TextBox x:Name="LyricsBox" Grid.Row="3" AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" FontSize="16" Padding="8" SpellCheck.IsEnabled="False"
+                             IsEnabled="{Binding SelectedItem, ElementName=SongList, Converter={x:Static local:NotNullConverter.Instance}}"
+                             Text="{Binding SelectedItem.Lyrics, ElementName=SongList, UpdateSourceTrigger=PropertyChanged}"/>
+                </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ==== BIBLE ==== -->
+            <TabItem Header="Bible" x:Name="BibleTab">
+                <Grid Background="{DynamicResource PanelBg}" TextElement.FontSize="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Background="{DynamicResource ToolbarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1" Padding="8,5">
+                        <WrapPanel>
+                            <TextBox x:Name="BibleRefBox" Width="230" Margin="2" Padding="4,3" KeyDown="BibleRefBox_KeyDown"
+                                     ToolTip="Type a place, for example John 3:16 or 1 Cor 13:4-7, then press Enter (Ctrl+B jumps here)"/>
+                            <Button Margin="2" Content="Go" Padding="14,3" Click="BibleGo_Click"/>
+                            <Button Margin="12,2,2,2" Content="Import Bible…" Padding="10,3" Click="BibleImport_Click"
+                                    ToolTip="Add Bibles from EasyWorship (.ewb), .json or Zefania .xml files"/>
+                        </WrapPanel>
+                    </Border>
+
+                    <Grid Grid.Row="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" MinHeight="150"/>
+                            <RowDefinition Height="5"/>
+                            <RowDefinition Height="210" MinHeight="70"/>
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="104"/>
+                            <ColumnDefinition Width="148"/>
+                            <ColumnDefinition Width="118"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.RowSpan="3" Background="{DynamicResource SidebarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="SCRIPTURES" FontSize="10.5" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" Margin="10,9,0,4"
+                                           ToolTip="Click to switch version. Double-click to show the verse that is on the screen in that version."/>
+                                <ListBox x:Name="BibleVersionList" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="3,0,3,3"
+                                         SelectionChanged="BibleVersion_Changed" MouseDoubleClick="BibleVersion_DoubleClick"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="1" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="BOOK" FontSize="10.5" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" Margin="10,9,0,4"/>
+                                <ListBox x:Name="BibleBookList" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="3,0,3,3"
+                                         DisplayMemberPath="Name" SelectionChanged="BibleBook_Changed"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="2" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="CHAPTER" FontSize="10.5" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" Margin="10,9,0,4"/>
+                                <ListBox x:Name="BibleChapterList" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="3,0,3,3"
+                                         ItemsPanel="{StaticResource TilePanel}" ItemTemplate="{StaticResource NumberCell}"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="BibleChapter_Changed"/>
+                            </Grid>
+                        </Border>
+
+                        <GridSplitter Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                      Background="{DynamicResource PanelBorder}" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" ShowsPreview="False"
+                                      ToolTip="Drag to make the Recent list taller or shorter"/>
+
+                        <Border Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Grid Margin="10,7,6,3">
+                                    <TextBlock Text="RECENT" FontSize="10.5" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" VerticalAlignment="Center"
+                                               ToolTip="Every scripture you put on the screen is added here. Double-click one to show it again."/>
+                                    <Button x:Name="BibleHistoryClear" Content="Clear" HorizontalAlignment="Right" Padding="8,1" FontSize="11" Click="BibleHistoryClear_Click"
+                                            ToolTip="Empty this list"/>
+                                </Grid>
+                                <ListBox x:Name="BibleHistoryList" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="3,0,3,3"
+                                         HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         MouseDoubleClick="BibleHistory_DoubleClick" KeyDown="BibleHistory_KeyDown">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Abbr}" Margin="8,0,0,0" FontSize="10.5" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextMuted}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock x:Name="BibleHistoryEmpty" Grid.Row="1" Margin="12,6,10,0" TextWrapping="Wrap" IsHitTestVisible="False"
+                                           Style="{StaticResource Hint}" FontSize="11"
+                                           Text="Verses you put on the screen are listed here, newest first, so you can bring one back with a double-click."/>
+                            </Grid>
+                        </Border>
+
+                        <Grid Grid.Column="3" Grid.RowSpan="3">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="BibleHeaderText" Text="VERSES" FontSize="10.5" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" Margin="10,9,0,4"/>
+                            <ListBox x:Name="BibleVerseList" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="3,0,3,3"
+                                     SelectionMode="Extended" HorizontalContentAlignment="Stretch"
+                                     ItemTemplate="{StaticResource VerseRow}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     MouseDoubleClick="BibleVerse_DoubleClick"/>
+                        </Grid>
+                    </Grid>
+
+                    <Border Grid.Row="2" Background="{DynamicResource ToolbarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0" Padding="8,5">
+                        <StackPanel>
+                            <WrapPanel>
+                                <Button Margin="2" Content="Show selected  (Enter)" Padding="12,4" FontWeight="SemiBold" Click="BibleShow_Click"/>
+                                <Button Margin="2" Content="Chapter to slides" Padding="10,4" Click="BibleChapterToSlides_Click"
+                                        ToolTip="Fill the Slides list with every verse of this chapter, without changing the screen"/>
+                                <Button Margin="2" Content="◀ Chapter" Padding="10,4" Click="BiblePrevChapter_Click"/>
+                                <Button Margin="2" Content="Chapter ▶" Padding="10,4" Click="BibleNextChapter_Click"/>
+                                <TextBlock Text="Verses per slide" VerticalAlignment="Center" Margin="14,0,4,0"/>
+                                <ComboBox x:Name="BibleCountBox" Width="52" Margin="2" SelectionChanged="BibleCount_Changed"/>
+                                <CheckBox x:Name="BibleRefChk" Margin="10,3,2,3" Content="Reference" Click="BibleOption_Click"/>
+                                <CheckBox x:Name="BibleVersionChk" Margin="8,3,2,3" Content="Version name" Click="BibleOption_Click"/>
+                                <CheckBox x:Name="BibleNumbersChk" Margin="8,3,2,3" Content="Verse numbers" Click="BibleOption_Click"/>
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Hint}" FontSize="11" Margin="2,3,0,0"
+                                       Text="Double-click a verse to show it (NEXT then carries on). Double-click another version on the left to show the same verse in that version. Ctrl+click / Shift+click picks several verses."/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ==== MEDIA ==== -->
+            <TabItem Header="Media">
+                <Grid Background="{DynamicResource PanelBg}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="170"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Background="{DynamicResource SidebarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0">
+                        <StackPanel>
+                            <TextBlock Text="MEDIA" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" Margin="12,14,0,6"/>
+                            <ListBox x:Name="MediaCategoryList" Background="Transparent" BorderThickness="0"
+                                     SelectionChanged="MediaCategory_Changed">
+                                <ListBoxItem Content="▶   Videos" Padding="10,6" IsSelected="True"/>
+                                <ListBoxItem Content="🖼   Images" Padding="10,6"/>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Background="{DynamicResource ToolbarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1" Padding="8,6">
+                            <WrapPanel>
+                                <Button x:Name="AddMediaBtn" Margin="2" Content="+ Add videos" Click="AddMedia_Click"/>
+                                <Button Margin="2" Content="Use as background" Click="UseMedia_Click"/>
+                                <Button Margin="2" Content="Set as logo" ToolTip="Pick a picture or video to show with the Logo button (Ctrl+L)" Click="SetLogoMedia_Click"/>
+                                <Button Margin="2" Content="Scripture background" ToolTip="Use this picture or video behind scripture whenever a verse is put on the screen" Click="SetScriptureBgMedia_Click"/>
+                                <Button Margin="2" Content="Remove" Click="RemoveMedia_Click"/>
+                                <Button Margin="2" Content="No background" ToolTip="Black background" Click="NoBackground_Click"/>
+                                <Button Margin="2" Content="Clear logo" ToolTip="Forget the chosen logo" Click="ClearLogo_Click"/>
+                                <TextBlock Text="Double-click a tile to use it. You can also drag files onto this area."
+                                           VerticalAlignment="Center" Margin="12,0,0,0" Style="{StaticResource Hint}"/>
+                            </WrapPanel>
+                        </Border>
+
+                        <Grid Grid.Row="1">
+                            <ListBox x:Name="VideoList" Background="Transparent" BorderThickness="0" Padding="6"
+                                     AllowDrop="True" HorizontalContentAlignment="Stretch"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ItemsPanel="{StaticResource TilePanel}" ItemTemplate="{StaticResource MediaTile}"
+                                     MouseDoubleClick="MediaList_DoubleClick" DragOver="MediaList_DragOver" Drop="MediaList_Drop"/>
+                            <ListBox x:Name="ImageList" Background="Transparent" BorderThickness="0" Padding="6"
+                                     AllowDrop="True" HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ItemsPanel="{StaticResource TilePanel}" ItemTemplate="{StaticResource MediaTile}"
+                                     MouseDoubleClick="MediaList_DoubleClick" DragOver="MediaList_DragOver" Drop="MediaList_Drop"/>
+                        </Grid>
+
+                        <Border Grid.Row="2" Background="{DynamicResource ToolbarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0" Padding="8,5">
+                            <TextBlock x:Name="MediaCountText" HorizontalAlignment="Center" Style="{StaticResource Hint}"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- ==== PRESENTATIONS ==== -->
+            <TabItem Header="Presentations">
+                <Grid Background="{DynamicResource PanelBg}" AllowDrop="True" DragOver="Pres_DragOver" Drop="Pres_Drop">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="250"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Background="{DynamicResource SidebarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="PRESENTATIONS" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" Margin="12,14,0,6"/>
+                            <ListBox x:Name="PresList" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                                     Margin="4,0" HorizontalContentAlignment="Stretch"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ItemTemplate="{StaticResource PresRow}"
+                                     SelectionChanged="PresList_SelectionChanged"/>
+                            <StackPanel Grid.Row="2" Margin="8">
+                                <Button Margin="2" Content="+ Add PDF / PowerPoint" Click="AddPres_Click" HorizontalContentAlignment="Left"/>
+                                <Button Margin="2" Content="Remove from list" Click="RemovePres_Click" HorizontalContentAlignment="Left"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Background="{DynamicResource ToolbarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1" Padding="8,6">
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button x:Name="PresBackBtn" Margin="2" Content="◀  BACK" Padding="22,8" FontSize="15" FontWeight="Bold" Click="PresBack_Click"/>
+                                <Button x:Name="PresNextBtn" Margin="2" Content="NEXT  ▶" Padding="22,8" FontSize="15" FontWeight="Bold" Click="PresNext_Click"/>
+                                <Button Margin="2" Content="Close slide" Padding="14,8" Click="PresClose_Click" ToolTip="Go back to lyrics and background"/>
+                                <TextBlock x:Name="PresPageText" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="14,0,0,0"
+                                           Text="No slide on screen"/>
+                            </WrapPanel>
+                        </Border>
+
+                        <ListBox x:Name="PageList" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="6"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ItemsPanel="{StaticResource TilePanel}" ItemTemplate="{StaticResource PageTile}">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="PageTile_MouseDown"/>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+
+                        <Border Grid.Row="2" Background="{DynamicResource ToolbarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0" Padding="8,5">
+                            <TextBlock x:Name="PresStatus" HorizontalAlignment="Center" Style="{StaticResource Hint}"
+                                       Text="Drag PDF or PowerPoint files here, or use + Add. Every page appears here. Click a page to put it on the screen."/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- ==== ASSETS ==== -->
+            <TabItem Header="Assets" x:Name="AssetsTab">
+                <Grid Background="{DynamicResource PanelBg}" AllowDrop="True" DragOver="Asset_DragOver" Drop="Asset_Drop">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="250"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Background="{DynamicResource SidebarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="ASSET FOLDERS" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" Margin="12,14,0,6"/>
+                            <ListBox x:Name="AssetFolderList" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                                     Margin="4,0" HorizontalContentAlignment="Stretch"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ItemTemplate="{StaticResource FolderRow}"
+                                     SelectionChanged="AssetFolder_Changed"/>
+                            <StackPanel Grid.Row="2" Margin="8">
+                                <Button Margin="2" Content="+ Add folder" Click="AddAssetFolder_Click" HorizontalContentAlignment="Left"
+                                        ToolTip="Pick one or more folders. Pictures and videos inside them appear here."/>
+                                <Button Margin="2" Content="Remove folder from list" Click="RemoveAssetFolder_Click" HorizontalContentAlignment="Left"
+                                        ToolTip="The folder and its files are not deleted."/>
+                                <CheckBox x:Name="AssetSubChk" Margin="4,6,2,2" Content="Include subfolders" Click="AssetSub_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Background="{DynamicResource ToolbarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1" Padding="8,6">
+                            <WrapPanel>
+                                <Button Margin="2" Content="Use as background" Click="UseAsset_Click"/>
+                                <Button Margin="2" Content="Set as logo" ToolTip="Pick a picture or video to show with the Logo button (Ctrl+L)" Click="SetLogoAsset_Click"/>
+                                <Button Margin="2" Content="Scripture background" ToolTip="Use this picture or video behind scripture whenever a verse is put on the screen" Click="SetScriptureBgAsset_Click"/>
+                                <Button Margin="2" Content="Clear logo" ToolTip="Forget the chosen logo" Click="ClearLogo_Click"/>
+                                <Button Margin="2" Content="No background" ToolTip="Black background" Click="NoBackground_Click"/>
+                                <Button Margin="2" Content="Refresh" ToolTip="Look in the folder again for new files" Click="RefreshAssets_Click"/>
+                                <TextBlock Text="Show:" VerticalAlignment="Center" Margin="14,0,4,0"/>
+                                <RadioButton x:Name="AssetAllRadio" GroupName="AssetFilter" Content="All" Margin="2,0,8,0" VerticalAlignment="Center" Click="AssetFilter_Click"/>
+                                <RadioButton x:Name="AssetVideoRadio" GroupName="AssetFilter" Content="Videos" Margin="2,0,8,0" VerticalAlignment="Center" Click="AssetFilter_Click"/>
+                                <RadioButton x:Name="AssetImageRadio" GroupName="AssetFilter" Content="Images" Margin="2,0,8,0" VerticalAlignment="Center" Click="AssetFilter_Click"/>
+                            </WrapPanel>
+                        </Border>
+
+                        <Grid Grid.Row="1">
+                            <ListBox x:Name="AssetList" Background="Transparent" BorderThickness="0" Padding="6"
+                                     HorizontalContentAlignment="Stretch"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ItemsPanel="{StaticResource TilePanel}" ItemTemplate="{StaticResource MediaTile}"
+                                     MouseDoubleClick="MediaList_DoubleClick"/>
+                            <TextBlock x:Name="AssetEmptyText" Style="{StaticResource Hint}" FontSize="14" TextAlignment="Center"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420"
+                                       Text="Add a folder with + Add folder, or drag a folder here. Any pictures and videos inside it will show up."/>
+                        </Grid>
+
+                        <Border Grid.Row="2" Background="{DynamicResource ToolbarBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0" Padding="8,5">
+                            <TextBlock x:Name="AssetCountText" HorizontalAlignment="Center" Style="{StaticResource Hint}"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- ==== STYLE ==== -->
+            <TabItem Header="Style">
+                <TabControl Margin="6">
+            <TabItem Header="Text style">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="14">
+                        <TextBlock Text="FONT" Style="{StaticResource SectionTitle}"/>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Font" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="FontBox" Grid.Column="1" MaxWidth="320" HorizontalAlignment="Left" Width="320"/>
+                        </Grid>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="260"/>
+                                <ColumnDefinition Width="50"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Size" VerticalAlignment="Center"/>
+                            <Slider x:Name="SizeSlider" Grid.Column="1" Minimum="20" Maximum="260" Focusable="False" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SizeLabel" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                        <WrapPanel Margin="0,0,0,10">
+                            <CheckBox x:Name="BoldChk" Content="Bold" Margin="0,3,16,3"/>
+                            <CheckBox x:Name="ItalicChk" Content="Italic" Margin="0,3,16,3"/>
+                            <CheckBox x:Name="UpperChk" Content="ALL CAPS" Margin="0,3,16,3"/>
+                            <TextBlock Text="Text colour" VerticalAlignment="Center" Margin="10,0,2,0"/>
+                            <local:ColorButton x:Name="TextColorBtn"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="POSITION ON SCREEN" Style="{StaticResource SectionTitle}" Margin="0,8,0,4"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <UniformGrid x:Name="PosGrid" Rows="3" Columns="3" Width="108"/>
+                            <TextBlock Style="{StaticResource Hint}" Margin="14,0,0,0" Width="260" VerticalAlignment="Center"
+                                       Text="Pick where the lyrics sit: top, middle or bottom, and left, centre or right."/>
+                        </StackPanel>
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="50"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Edge margin" VerticalAlignment="Center"/>
+                            <Slider x:Name="MarginSlider" Grid.Column="1" Minimum="0" Maximum="400" Focusable="False" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="MarginLabel" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="50"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Line spacing" VerticalAlignment="Center"/>
+                            <Slider x:Name="SpacingSlider" Grid.Column="1" Minimum="0.8" Maximum="2" Focusable="False" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SpacingLabel" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                        <CheckBox Margin="2,3" x:Name="AutoShrinkChk" Content="Shrink long lyrics automatically so they always fit the screen"/>
+
+                        <TextBlock Text="READABILITY" Style="{StaticResource SectionTitle}" Margin="0,14,0,4"/>
+                        <WrapPanel>
+                            <CheckBox Margin="2,3" x:Name="OutlineChk" Content="Outline" Width="90"/>
+                            <local:ColorButton x:Name="OutlineColorBtn"/>
+                            <TextBlock Text="Width" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                            <Slider x:Name="OutlineSlider" Width="150" Minimum="0.5" Maximum="12" Focusable="False" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <CheckBox Margin="2,3" x:Name="ShadowChk" Content="Shadow" Width="90"/>
+                            <local:ColorButton x:Name="ShadowColorBtn"/>
+                            <TextBlock Text="Softness" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                            <Slider x:Name="ShadowSlider" Width="150" Minimum="0" Maximum="40" Focusable="False" VerticalAlignment="Center"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="CHANGING SLIDES" Style="{StaticResource SectionTitle}" Margin="0,14,0,4"/>
+                        <WrapPanel>
+                            <CheckBox x:Name="FadeChk" Content="Fade between slides" Margin="0,3,12,3"/>
+                            <TextBlock Text="Speed" VerticalAlignment="Center" Margin="6,0,6,0"/>
+                            <Slider x:Name="FadeSlider" Width="150" Minimum="100" Maximum="1200" Focusable="False" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="FadeLabel" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <CheckBox x:Name="ImageHidesChk" Margin="2,8,2,3" Content="Hide the text when a picture is shown (the picture covers the whole screen)"/>
+                        <StackPanel x:Name="SongBgPanel"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Scripture">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="ScripturePanel" Margin="14"/>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Glitch tuning">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="GlitchPanel" Margin="14"/>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Appearance">
+                <StackPanel Margin="14">
+                    <TextBlock Text="LOOK OF THE CONTROL PANEL" Style="{StaticResource SectionTitle}"/>
+                    <RadioButton x:Name="ThemeLightRadio" GroupName="Appearance" Content="Light" Margin="2,4" Click="Appearance_Click"/>
+                    <RadioButton x:Name="ThemeDarkRadio" GroupName="Appearance" Content="Dark" Margin="2,4" Click="Appearance_Click"/>
+                    <RadioButton x:Name="ThemeSystemRadio" GroupName="Appearance" Content="System default (follow Windows)" Margin="2,4" Click="Appearance_Click"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="2,10,0,0" MaxWidth="460"
+                               Text="This changes only the windows on your laptop. What the audience sees on the projector is never affected."/>
+                </StackPanel>
+            </TabItem>
+                </TabControl>
+            </TabItem>
+        </TabControl>
+
+        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+
+        <!-- ============================ RIGHT: LIVE ============================ -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="Black" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" HorizontalAlignment="Stretch">
+                <Viewbox x:Name="PreviewBox" Stretch="Uniform" MaxHeight="300"/>
+            </Border>
+
+            <WrapPanel Grid.Row="1" Margin="0,8,0,4">
+                <ToggleButton x:Name="PresentBtn" Style="{StaticResource LiveToggle}" Content="Present  (Ctrl+P)" Click="Present_Click"/>
+                <ToggleButton x:Name="TextBtn" Style="{StaticResource LiveToggle}" Content="Text  (Ctrl+T)" IsChecked="True" Click="Text_Click"/>
+                <ToggleButton x:Name="GlitchBtn" Style="{StaticResource LiveToggle}" Content="Glitch  (Ctrl+G)" Click="Glitch_Click"/>
+                <ToggleButton x:Name="LogoBtn" Style="{StaticResource LiveToggle}" Content="Logo  (Ctrl+L)" Click="Logo_Click"
+                              ToolTip="Cover the screen with your logo. Choose it with Set as logo in the Media or Assets tab."/>
+                <ToggleButton x:Name="MuteBtn" Style="{StaticResource LiveToggle}" Content="Muted  (Ctrl+M)" IsChecked="True" Click="Mute_Click"/>
+            </WrapPanel>
+
+            <Border Grid.Row="2" Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="78"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Screen" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+                        <ComboBox x:Name="ScreenBox" Width="270" SelectionChanged="ScreenBox_SelectionChanged"/>
+                        <Button Margin="2" Content="Refresh" Click="RefreshScreens_Click" ToolTip="Look for a newly connected projector"/>
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="1" Text="Glitch" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,2">
+                        <ComboBox x:Name="ModeBox" Width="125" Margin="0,0,4,0" ToolTip="Animation style" SelectionChanged="ModeBox_SelectionChanged"/>
+                        <ComboBox x:Name="EffectBox" Width="125" Margin="0,0,4,0" ToolTip="Effect preset" SelectionChanged="EffectBox_SelectionChanged"/>
+                        <ComboBox x:Name="PaletteBox" Width="95" ToolTip="Colour palette" SelectionChanged="PaletteBox_SelectionChanged"/>
+                    </StackPanel>
+
+                    <CheckBox x:Name="OneShotChk" Grid.Row="2" Grid.Column="1" IsChecked="True" Click="OneShot_Click" Margin="0,2,0,6">
+                        <TextBlock TextWrapping="Wrap" Text="Glitch only the current slide (switches off when I go to the next one)"/>
+                    </CheckBox>
+
+                    <TextBlock Grid.Row="3" Text="Background" VerticalAlignment="Center"/>
+                    <WrapPanel Grid.Row="3" Grid.Column="1" VerticalAlignment="Center">
+                        <Button Margin="2" x:Name="PlayBtn" Content="Pause" Width="60" Click="PlayPause_Click"/>
+                        <CheckBox x:Name="LoopChk" Content="Loop" Margin="6,0,0,0" VerticalAlignment="Center" Click="Loop_Click"/>
+                        <CheckBox x:Name="FillChk" Content="Fill screen" Margin="8,0,0,0" VerticalAlignment="Center"
+                                  ToolTip="Fill the screen (crops the edges) or fit the whole picture or video (black bars)" Click="Fill_Click"/>
+                        <TextBlock Text="Vol" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                        <Slider x:Name="VolumeSlider" Width="70" Minimum="0" Maximum="1" Focusable="False" VerticalAlignment="Center"/>
+                    </WrapPanel>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="3" Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="78"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="PDF / PPT" VerticalAlignment="Center"/>
+                    <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                        <Button Margin="2" x:Name="RBackBtn" Content="◀  BACK" Padding="14,5" FontWeight="SemiBold" Click="PresBack_Click"/>
+                        <Button Margin="2" x:Name="RNextBtn" Content="NEXT  ▶" Padding="14,5" FontWeight="SemiBold" Click="PresNext_Click"/>
+                        <Button Margin="2" x:Name="RCloseBtn" Content="Close slide" Click="PresClose_Click" ToolTip="Go back to lyrics and background"/>
+                        <TextBlock x:Name="RPageText" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                   Text="No slide on screen"/>
+                    </WrapPanel>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="4" Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="SLIDES" Style="{StaticResource SectionTitle}"/>
+                    <ListBox x:Name="SlideList" Grid.Row="1" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <EventSetter Event="PreviewMouseLeftButtonDown" Handler="Slide_MouseDown"/>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="2,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Label}" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <TextBlock x:Name="StatusText" Grid.Row="5" Style="{StaticResource Hint}" Margin="2,0,0,0"
+                       Text="Click a slide to put it on the screen. Arrow keys move between slides."/>
+        </Grid>
+    </Grid>
+</Window>
