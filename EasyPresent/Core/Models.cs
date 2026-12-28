@@ -52,7 +52,12 @@ public sealed class Song : INotifyPropertyChanged
 /// <summary>A background (video or picture) in the media library. The file stays where it is on disk.</summary>
 public sealed class MediaItem : INotifyPropertyChanged
 {
-    public static readonly string[] VideoExts = { ".mp4", ".m4v", ".mov", ".wmv", ".avi", ".mkv", ".webm", ".mpg", ".mpeg" };
+    public static readonly string[] VideoExts = 
+    {
+        ".mp4", ".m4v", ".mov", ".qt", ".wmv", ".asf", ".avi", ".divx", ".mkv", ".webm", ".flv", ".f4v",
+        ".mpg", ".mpeg", ".mpe", ".m1v", ".m2v", ".mpv", ".vob", ".ts", ".mts", ".m2ts", ".m2t",
+        ".3gp", ".3g2", ".ogv", ".ogm", ".mxf", ".dv", ".rm", ".rmvb", ".wtv", ".hevc", ".h264", ".h265", ".av1",
+    };
     public static readonly string[] ImageExts = { ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff" };
 
     private System.Windows.Media.ImageSource _thumbnail;
@@ -69,7 +74,7 @@ public sealed class MediaItem : INotifyPropertyChanged
     public bool IsImage => ImageExts.Contains(System.IO.Path.GetExtension(Path ?? "").ToLowerInvariant());
 
     [JsonIgnore] public string KindLabel => IsImage ? "Image" : "Video";
-    [JsonIgnore] public string KindGlyph => IsImage ? "🖼" : "▶";
+    [JsonIgnore] public string KindGlyph => IsImage ? "\uEB9F" : "\uE714";
 
     /// <summary>True for the background that is on screen right now.</summary>
     [JsonIgnore]
@@ -141,7 +146,33 @@ public sealed class TextStyleSettings
     public bool AutoShrink { get; set; } = true;
 
     public bool FadeOn { get; set; } = true;
+    /// <summary>How long the change from one slide to the next takes, in milliseconds.</summary>
     public double FadeMs { get; set; } = 350;
+    /// <summary>One of Transitions.All (null in settings saved by older versions, which only had FadeOn).</summary>
+    public string Transition { get; set; }
+}
+
+/// <summary>The ways one slide can change to the next. Songs and scripture each have their own choice.</summary>
+public static class Transitions
+{
+    public sealed record Kind(string Key, string Label);
+
+    public static readonly Kind[] All =
+    {
+        new("Cut", "None"),
+        new("Fade", "Fade"),
+        new("Dissolve", "Dissolve"),
+        new("Slide", "Slide"),
+        new("Push", "Push"),
+        new("Rise", "Rise"),
+        new("Zoom", "Zoom"),
+    };
+
+    public static string Of(TextStyleSettings s) =>
+        All.Any(k => k.Key == s.Transition) ? s.Transition : s.FadeOn ? "Fade" : "Cut";
+
+    /// <summary>True when the old words and the new words are on the screen together for a moment.</summary>
+    public static bool Overlaps(string key) => key is not ("Cut" or "Fade");
 }
 
 public sealed class VfxParam
@@ -200,6 +231,10 @@ public sealed class AssetFolder : INotifyPropertyChanged
     public string Path { get; set; } = "";
     public string Name { get; set; } = "";
     public bool IncludeSubfolders { get; set; }
+    /// <summary>The backgrounds that come with EasyPresent.</summary>
+    public bool BuiltIn { get; set; }
+    /// <summary>Files taken off this list in the app. The files themselves are never touched.</summary>
+    public List<string> Hidden { get; set; } = new();
 
     [JsonIgnore]
     public bool Missing
@@ -268,8 +303,37 @@ public sealed class ScriptureSettings
     public bool AutoFlow { get; set; } = true;
 }
 
+/// <summary>The moving announcement bar.</summary>
+public sealed class AlertSettings
+{
+    /// <summary>What was typed last.</summary>
+    public string Text { get; set; } = "";
+    /// <summary>Top or Bottom.</summary>
+    public string Place { get; set; } = "Bottom";
+    public string BarColor { get; set; } = "#C62828";
+    public string TextColor { get; set; } = "#FFFFFF";
+    public string FontFamily { get; set; } = "Segoe UI";
+    public bool Bold { get; set; } = true;
+    /// <summary>Height of the bar, as a percentage of the screen's height.</summary>
+    public double Size { get; set; } = 8;
+    /// <summary>1 (slow) to 10 (fast).</summary>
+    public double Speed { get; set; } = 4;
+    /// <summary>How many times the words go by. 0 = until it is turned off.</summary>
+    public int Times { get; set; }
+}
+
 public sealed class AppSettings
 {
+    public AlertSettings Alert { get; set; } = new();
+    /// <summary>True once the starter backgrounds have been added to Assets (so that removing them is remembered).</summary>
+    public bool StarterAdded { get; set; }
+    /// <summary>Bible versions left out of the list in the Bible tab.</summary>
+    public List<string> HiddenBibles { get; set; } = new();
+
+    public bool CheckForUpdates { get; set; } = true;
+    public DateTime LastUpdateCheck { get; set; }
+    /// <summary>The version that ran last time, to say so once after an update.</summary>
+    public string LastVersion { get; set; }
     public TextStyleSettings Style { get; set; } = new();
     public ScriptureSettings Scripture { get; set; } = new();
 
@@ -318,7 +382,10 @@ public sealed class AppSettings
     public double WindowHeight { get; set; } = 880;
     public bool WindowMaximized { get; set; } = true;
     public double LeftColumn { get; set; } = 270;
-    public double RightColumn { get; set; } = 470;
+    public double RightColumn { get; set; } = 440;
+
+    /// <summary>How long Fade to black takes, in milliseconds.</summary>
+    public double BlackMs { get; set; } = 800;
 }
 
 public static class SongSearch

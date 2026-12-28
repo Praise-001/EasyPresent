@@ -393,8 +393,9 @@ public sealed class GlitchEngine
         double baseSize = Math.Min(W, H) * 0.145 * Math.Clamp(g.SizeScale, 0.3, 3);
         double margin = Math.Max(st.Margin, W * 0.06);
 
+        var (padTop, padBottom) = _s.AlertSpace(margin);
         var lay = TextLayout.Layout(display, font, baseSize, bold, false, st.HAlign, st.VAlign,
-            margin, 1.05, true, W, H, Brushes.White, 1.0);
+            margin, 1.05, true, W, H, Brushes.White, 1.0, padTop, padBottom);
         FontSize = lay.FontSize;
 
         double pad = lay.FontSize * 0.35 + 8;

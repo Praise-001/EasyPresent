@@ -1,0 +1,23 @@
+EASYPRESENT: PARTS MADE BY OTHERS
+=================================
+
+BIBLES IN THE PUBLIC DOMAIN
+  KJV    King James Version                 AKJV   American King James Version
+  ASV    American Standard Version, 1901    BBE    Bible in Basic English
+  BSB    Berean Standard Bible (berean.bible)
+  DARBY  Darby Bible                        NHEB   New Heart English Bible
+  WBS    Webster Bible, 1833                WEB    World English Bible
+  YLT    Young's Literal Translation
+  Texts from github.com/scrollmapper/bible_databases and github.com/seven1m/open-bibles.
+  Psalm titles, paragraph marks and editors' brackets are left out so that verses read well on a screen.
+
+FFMPEG (video converter)
+  ffmpeg.exe is a separate program that EasyPresent starts to convert videos. It is licensed under the
+  GNU General Public License, version 3 or later: see LICENSE.txt in the "ffmpeg" folder.
+  Source code: https://ffmpeg.org/download.html and https://github.com/BtbN/FFmpeg-Builds
+
+.NET AND WINDOWS PRESENTATION FOUNDATION
+  Copyright (C) .NET Foundation and contributors. MIT Licence: https://github.com/dotnet/wpf/blob/main/LICENSE.TXT
+
+PICTURES AND VIDEOS
+  Everything in the "Backgrounds" folder was made for EasyPresent and is free to use.

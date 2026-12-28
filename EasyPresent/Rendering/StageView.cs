@@ -21,6 +21,10 @@ public sealed class StageView : Grid
     private readonly VideoSurface _video;
     private readonly StyledText _text = new();
     private readonly StyledText _ref = new();
+    private readonly StyledText _oldText = new();
+    private readonly StyledText _oldRef = new();
+    private readonly Grid _newWords = new() { IsHitTestVisible = false };
+    private readonly Grid _oldWords = new() { IsHitTestVisible = false };
     private readonly GlitchTextLayer _glitch;
     private readonly GlitchOverlay _overlay;
     private readonly TranslateTransform _shake = new();
@@ -29,7 +33,11 @@ public sealed class StageView : Grid
     // The logo covers everything else (lyrics, slides, glitch) while it is on.
     private readonly Grid _logoHost = new() { Background = Brushes.Black, Visibility = Visibility.Collapsed, Opacity = 0, IsHitTestVisible = false };
     private readonly LogoSurface _logo;
+    private readonly AlertLayer _alert;
     private double _logoTarget;
+    // Fade to black: a black sheet over everything, including the logo.
+    private readonly Rectangle _black = new() { Fill = Brushes.Black, Visibility = Visibility.Collapsed, Opacity = 0, IsHitTestVisible = false };
+    private double _blackTarget;
 
     public StageView(StageState s)
     {
@@ -38,6 +46,7 @@ public sealed class StageView : Grid
         _glitch = new GlitchTextLayer(s.Glitch);
         _overlay = new GlitchOverlay(s);
         _logo = new LogoSurface(s);
+        _alert = new AlertLayer(s.Alert);
 
         Background = Brushes.Black;
         ClipToBounds = true;
@@ -48,8 +57,12 @@ public sealed class StageView : Grid
 
         Children.Add(_bg);
         Children.Add(_videoHost);
-        Children.Add(_text);
-        Children.Add(_ref);
+        _oldWords.Children.Add(_oldText);
+        _oldWords.Children.Add(_oldRef);
+        _newWords.Children.Add(_text);
+        _newWords.Children.Add(_ref);
+        Children.Add(_oldWords);
+        Children.Add(_newWords);
         Children.Add(_glitch);
         Children.Add(_overlay);
 
@@ -60,6 +73,14 @@ public sealed class StageView : Grid
 
         _logoHost.Children.Add(_logo);
         Children.Add(_logoHost);
+        Children.Add(_alert); // over everything except the fade to black
+        Children.Add(_black);
+        if (s.Blackout)
+        {
+            _blackTarget = 1;
+            _black.Opacity = 1;
+            _black.Visibility = Visibility.Visible;
+        }
         if (s.LogoActive)
         {
             _logoTarget = 1;
@@ -67,8 +88,10 @@ public sealed class StageView : Grid
             _logoHost.Visibility = Visibility.Visible;
         }
 
-        // Everything that carries text fades together with the shared fade value.
-        foreach (UIElement e in new UIElement[] { _text, _ref, _glitch, _overlay })
+        // Everything that carries text fades together with the shared fade value; the words also move with it.
+        Follow(_newWords, s.Fade);
+        Follow(_oldWords, s.Leaving);
+        foreach (UIElement e in new UIElement[] { _glitch, _overlay })
             BindingOperations.SetBinding(e, OpacityProperty, new Binding("Value") { Source = s.Fade });
 
         ApplySize();
@@ -79,7 +102,10 @@ public sealed class StageView : Grid
 
         s.SlideChanged += OnSlideChanged;
         s.LogoChanged += OnLogoChanged;
+        s.BlackChanged += OnBlackChanged;
+        s.Alert.Changed += _alert.Refresh;
         s.TextApplied += RefreshText;
+        s.LeavingChanged += OnLeaving;
         s.StyleChanged += RefreshText;
         s.StageSizeChanged += OnStageSize;
         s.VideoChanged += OnVideoChanged;
@@ -94,7 +120,10 @@ public sealed class StageView : Grid
     {
         _s.SlideChanged -= OnSlideChanged;
         _s.LogoChanged -= OnLogoChanged;
+        _s.BlackChanged -= OnBlackChanged;
+        _s.Alert.Changed -= _alert.Refresh;
         _s.TextApplied -= RefreshText;
+        _s.LeavingChanged -= OnLeaving;
         _s.StyleChanged -= RefreshText;
         _s.StageSizeChanged -= OnStageSize;
         _s.VideoChanged -= OnVideoChanged;
@@ -102,6 +131,32 @@ public sealed class StageView : Grid
         _s.GlitchSettingsChanged -= OnGlitchSettings;
         _s.Glitch.FrameReady -= OnFrame;
         _s.Glitch.RunningChanged -= OnRunning;
+    }
+
+    /// <summary>Makes a layer's visibility, place and size follow one of the shared controllers.</summary>
+    private static void Follow(UIElement layer, FadeController c)
+    {
+        var scale = new ScaleTransform();
+        var move = new TranslateTransform();
+        BindingOperations.SetBinding(scale, ScaleTransform.ScaleXProperty, new Binding("Scale") { Source = c });
+        BindingOperations.SetBinding(scale, ScaleTransform.ScaleYProperty, new Binding("Scale") { Source = c });
+        BindingOperations.SetBinding(move, TranslateTransform.XProperty, new Binding("X") { Source = c });
+        BindingOperations.SetBinding(move, TranslateTransform.YProperty, new Binding("Y") { Source = c });
+        var both = new TransformGroup();
+        both.Children.Add(scale);
+        both.Children.Add(move);
+        layer.RenderTransformOrigin = new Point(0.5, 0.5);
+        layer.RenderTransform = both;
+        BindingOperations.SetBinding(layer, OpacityProperty, new Binding("Value") { Source = c });
+    }
+
+    private void OnLeaving()
+    {
+        var style = _s.LeavingStyle ?? _s.Style;
+        var (top, bottom) = _s.LeavingReserve;
+        _oldText.Update(_s.LeavingText, style, _s.StageWidth, _s.StageHeight, top, bottom);
+        var (refTop, refBottom) = _s.AlertSpace(_s.Scripture.Reference.Margin);
+        _oldRef.Update(_s.LeavingRef, _s.Scripture.Reference, _s.StageWidth, _s.StageHeight, refTop, refBottom);
     }
 
     private void OnSlideChanged()
@@ -127,6 +182,23 @@ public sealed class StageView : Grid
             if (_logoTarget < 0.5) _logoHost.Visibility = Visibility.Collapsed;
         };
         _logoHost.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void OnBlackChanged()
+    {
+        double target = _s.Blackout ? 1 : 0;
+        if (Math.Abs(target - _blackTarget) < 0.5) return;
+        _blackTarget = target;
+
+        double from = _black.Opacity;
+        if (target > 0) _black.Visibility = Visibility.Visible;
+        _black.Opacity = target;
+        var fade = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(Math.Max(1, _s.BlackMs))) { FillBehavior = FillBehavior.Stop };
+        fade.Completed += (_, _) =>
+        {
+            if (_blackTarget < 0.5) _black.Visibility = Visibility.Collapsed;
+        };
+        _black.BeginAnimation(OpacityProperty, fade);
     }
 
     private void ApplySize()
@@ -173,7 +245,8 @@ public sealed class StageView : Grid
     {
         var (top, bottom) = _s.TextReserve();
         _text.Update(_s.DisplayedText, _s.ActiveStyle, _s.StageWidth, _s.StageHeight, top, bottom);
-        _ref.Update(_s.DisplayedRef, _s.Scripture.Reference, _s.StageWidth, _s.StageHeight);
+        var (refTop, refBottom) = _s.AlertSpace(_s.Scripture.Reference.Margin);
+        _ref.Update(_s.DisplayedRef, _s.Scripture.Reference, _s.StageWidth, _s.StageHeight, refTop, refBottom);
         RefreshMode();
     }
 

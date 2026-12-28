@@ -28,9 +28,14 @@ public static class BibleSearch
     // Built the first time a version is searched, and thrown away with the version.
     private static readonly ConditionalWeakTable<BibleVersion, Index> Cache = new();
 
-    /// <summary>Lower case, letters and digits only, one space between words ("God's" becomes "gods").</summary>
+    /// <summary>
+    /// Lower case, letters and digits only, one space between words ("God's" becomes "gods").
+    /// Tone marks and dots are dropped, so typing "Olorun" finds "Ọlọ́run".
+    /// </summary>
     public static string Normalise(string s)
     {
+        s ??= "";
+        if (s.Any(c => c > 127)) s = Plain(s);
         var sb = new StringBuilder(s?.Length ?? 0);
         bool space = true;
         foreach (char c in s ?? "")
@@ -51,6 +56,25 @@ public static class BibleSearch
             }
         }
         return sb.ToString().Trim();
+    }
+
+    private static string Plain(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (char c in s.Normalize(NormalizationForm.FormD))
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            sb.Append(c switch
+            {
+                'ɗ' or 'Ɗ' => 'd',
+                'ɓ' or 'Ɓ' => 'b',
+                'ƙ' or 'Ƙ' => 'k',
+                'ƴ' or 'Ƴ' => 'y',
+                'ʼ' => '\'',
+                _ => c,
+            });
+        }
+        return sb.ToString();
     }
 
     private static Index Build(BibleVersion v)

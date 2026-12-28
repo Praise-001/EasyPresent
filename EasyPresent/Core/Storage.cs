@@ -81,11 +81,20 @@ public static class Storage
             File.Move(tmp, path);
     }
 
+    /// <summary>Writes a file the person chose the place of (a copy of the songbook).</summary>
+    public static void WriteFile<T>(string path, T data) => File.WriteAllText(path, JsonSerializer.Serialize(data, Options));
+
+    /// <summary>Reads such a file. Throws when it is something else.</summary>
+    public static T ReadFile<T>(string path) where T : class => JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options)
+        ?? throw new InvalidDataException("The file is empty.");
+
     public static void Log(string message)
     {
         try
         {
             Directory.CreateDirectory(Folder);
+            var log = new FileInfo(PathOf("errors.log"));
+            if (log.Exists && log.Length > 1_000_000) File.Move(log.FullName, PathOf("errors.old.log"), true); // never grows without end
             File.AppendAllText(PathOf("errors.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
         }
         catch

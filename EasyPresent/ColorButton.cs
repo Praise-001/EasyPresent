@@ -37,8 +37,9 @@ public sealed class ColorButton : Button
     public ColorButton()
     {
         Content = _swatch;
-        Padding = new Thickness(4, 3, 4, 3);
-        Margin = new Thickness(2);
+        SetResourceReference(StyleProperty, "Btn"); // the same shape as every other button
+        Padding = new Thickness(6, 0, 6, 0);
+        Margin = new Thickness(0, 2, 6, 2);
         Value = "#FFFFFF";
 
         var wrap = new WrapPanel { Width = 8 * 26 };

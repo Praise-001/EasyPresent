@@ -39,7 +39,10 @@ public static class Thumbnails
         {
             try
             {
-                var bmp = Load(item.Path);
+                BitmapSource bmp = null;
+                try { bmp = Load(item.Path); }
+                catch (Exception) when (!item.IsImage) { /* Windows does not know this kind of video: try the converter below */ }
+                if (bmp == null && !item.IsImage) bmp = FromConverter(item.Path);
                 if (bmp != null && dispatcher != null)
                     dispatcher.BeginInvoke(new Action(() => item.Thumbnail = bmp));
             }
@@ -48,6 +51,19 @@ public static class Thumbnails
                 Storage.Log("Thumbnail failed for " + item.Path + ": " + ex.Message);
             }
         }
+    }
+
+    private static BitmapSource FromConverter(string path)
+    {
+        var still = VideoConverter.StillFrom(path);
+        if (still == null) return null;
+        var bmp = new BitmapImage();
+        bmp.BeginInit();
+        bmp.CacheOption = BitmapCacheOption.OnLoad;
+        bmp.UriSource = new Uri(still);
+        bmp.EndInit();
+        bmp.Freeze();
+        return bmp;
     }
 
     private static BitmapSource Load(string path)

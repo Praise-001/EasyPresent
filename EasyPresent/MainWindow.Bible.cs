@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -47,14 +48,16 @@ public partial class MainWindow
     private void InitBible()
     {
         _bibleSources = BibleLibrary.Discover();
-        BibleVersionList.ItemsSource = _bibleSources;
+        var shown = ShownBibles();
+        BibleVersionList.ItemsSource = shown;
         BibleVerseList.ItemsSource = _verseRows;
 
         // Smaller, tighter rows than the standard list items.
-        BibleVersionList.ItemContainerStyle = CompactItemStyle(3);
-        BibleBookList.ItemContainerStyle = CompactItemStyle(2);
-        BibleChapterList.ItemContainerStyle = CompactItemStyle(1);
-        BibleVerseList.ItemContainerStyle = CompactItemStyle(1);
+        var versionRow = CompactItemStyle(4);
+        versionRow.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(BibleSource.FullName))));
+        BibleVersionList.ItemContainerStyle = versionRow;
+        BibleBookList.ItemContainerStyle = CompactItemStyle(3);
+        BibleVerseList.ItemContainerStyle = CompactItemStyle(4);
 
         // The list of scriptures already put on the screen (kept between sessions).
         foreach (var h in _settings.BibleHistory ?? new List<BibleHistoryEntry>())
@@ -76,9 +79,9 @@ public partial class MainWindow
         BibleNumbersChk.IsChecked = _settings.BibleShowNumbers;
 
         _bibleBusy = true;
-        var pick = _bibleSources.FirstOrDefault(b => string.Equals(b.Abbr, _settings.BibleAbbr, StringComparison.OrdinalIgnoreCase))
-                   ?? _bibleSources.FirstOrDefault(b => b.Abbr == "KJV")
-                   ?? _bibleSources.FirstOrDefault();
+        var pick = shown.FirstOrDefault(b => string.Equals(b.Abbr, _settings.BibleAbbr, StringComparison.OrdinalIgnoreCase))
+                   ?? shown.FirstOrDefault(b => b.Abbr == "KJV")
+                   ?? shown.FirstOrDefault();
         BibleVersionList.SelectedItem = pick;
         _bibleBusy = false;
 
@@ -90,11 +93,74 @@ public partial class MainWindow
         };
     }
 
+    // ------------------------------------------------------------------ which versions are listed
+
+    private bool IsShown(BibleSource b) => !(_settings.HiddenBibles ??= new List<string>()).Contains(b.Abbr, StringComparer.OrdinalIgnoreCase);
+
+    private List<BibleSource> ShownBibles()
+    {
+        var shown = _bibleSources.Where(IsShown).ToList();
+        return shown.Count > 0 ? shown : _bibleSources;
+    }
+
+    /// <summary>The Choose button under the version list: a tick for every version.</summary>
+    private void BibleChoose_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = (Button)sender, Placement = PlacementMode.Top, MaxHeight = 520 };
+        var ticks = new List<(BibleSource Source, MenuItem Item)>();
+        foreach (var source in _bibleSources)
+        {
+            var b = source;
+            var item = new MenuItem
+            {
+                Header = new TextBlock { Text = b.FullName == b.Abbr ? b.Abbr : $"{b.Abbr}  ·  {b.FullName}" },
+                IsCheckable = true,
+                StaysOpenOnClick = true,
+                IsChecked = IsShown(b),
+            };
+            item.Click += (_, _) =>
+            {
+                if (!item.IsChecked && ticks.Count(t => t.Item.IsChecked) == 0)
+                {
+                    item.IsChecked = true; // at least one has to stay
+                    return;
+                }
+                _settings.HiddenBibles.RemoveAll(a => string.Equals(a, b.Abbr, StringComparison.OrdinalIgnoreCase));
+                if (!item.IsChecked) _settings.HiddenBibles.Add(b.Abbr);
+                RefreshBibleList();
+            };
+            ticks.Add((b, item));
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var all = new MenuItem { Header = "Show all" };
+        all.Click += (_, _) =>
+        {
+            _settings.HiddenBibles.Clear();
+            RefreshBibleList();
+        };
+        menu.Items.Add(all);
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Lists the chosen versions again. When the open one was taken off, the first of the others opens at the same place.</summary>
+    private void RefreshBibleList()
+    {
+        MarkSettingsDirty();
+        var open = BibleVersionList.SelectedItem as BibleSource;
+        var shown = ShownBibles();
+        _bibleBusy = true;
+        BibleVersionList.ItemsSource = shown;
+        BibleVersionList.SelectedItem = open != null && shown.Contains(open) ? open : null;
+        _bibleBusy = false;
+        if (BibleVersionList.SelectedItem == null && shown.Count > 0) BibleVersionList.SelectedItem = shown[0];
+    }
+
     private static Style CompactItemStyle(double verticalPadding)
     {
-        var baseStyle = Application.Current.TryFindResource(typeof(ListBoxItem)) as Style;
+        var baseStyle = Application.Current.TryFindResource("RowItem") as Style;
         var style = new Style(typeof(ListBoxItem), baseStyle);
-        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, verticalPadding, 6, verticalPadding)));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, verticalPadding, 8, verticalPadding)));
         style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
         return style;
     }
@@ -234,7 +300,7 @@ public partial class MainWindow
             var verses = book.Chapters[chapter - 1];
             for (int i = 0; i < verses.Count; i++)
                 if (!string.IsNullOrWhiteSpace(verses[i])) _verseRows.Add(new VerseRow { Number = i + 1, Text = verses[i] });
-            BibleHeaderText.Text = $"{book.Name} {chapter}  ·  {_verseRows.Count} verses  ·  {_bible.Abbr}";
+            BibleHeaderText.Text = $"{book.Name} {chapter}  ·  {_bible.Abbr}";
             if (_verseRows.Count > 0) BibleVerseList.ScrollIntoView(_verseRows[0]);
         }
         finally
@@ -414,7 +480,7 @@ public partial class MainWindow
 
         if (!live)
         {
-            Status($"{_passageTitle}: {_slides.Count} slides ready. Click one, or use the Slides list, to put it on the screen.");
+            SteadyScroll.Show(SlideList, 0);
             return;
         }
 
@@ -633,8 +699,9 @@ public partial class MainWindow
         if (added.Count > 0)
         {
             _bibleSources = BibleLibrary.Discover();
+            _settings.HiddenBibles?.RemoveAll(a => added.Contains(a, StringComparer.OrdinalIgnoreCase));
             _bibleBusy = true;
-            BibleVersionList.ItemsSource = _bibleSources;
+            BibleVersionList.ItemsSource = ShownBibles();
             _bibleBusy = false;
             var pick = _bibleSources.FirstOrDefault(b => b.Abbr == added[^1]);
             if (_bible == null) { BibleVersionList.SelectedItem = pick; EnsureBibleLoaded(); }

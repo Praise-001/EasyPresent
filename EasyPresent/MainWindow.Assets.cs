@@ -11,7 +11,7 @@ using EasyPresent.Core;
 
 namespace EasyPresent;
 
-// Assets tab (folders of pictures and videos), the Logo button and the Appearance option.
+// Assets tab (folders of pictures and videos) and the Logo button.
 public partial class MainWindow
 {
     private const int MaxAssets = 800;
@@ -30,11 +30,23 @@ public partial class MainWindow
     // =====================================================================
     private void InitAssets()
     {
+        string starter = System.IO.Path.Combine(AppContext.BaseDirectory, "Backgrounds");
         foreach (var f in Storage.Load<AssetLibrary>("assets.json").Folders.Where(f => f != null && !string.IsNullOrWhiteSpace(f.Path)))
         {
+            f.Hidden ??= new List<string>();
+            if (f.BuiltIn) f.Path = starter; // the app may have been installed somewhere else since
             if (string.IsNullOrWhiteSpace(f.Name)) f.Name = FolderName(f.Path);
             f.Missing = !Directory.Exists(f.Path);
             _assetFolders.Add(f);
+        }
+        if (!_settings.StarterAdded && Directory.Exists(starter))
+        {
+            // The pictures and videos that come with the app. Taking the folder off the list is remembered.
+            if (!_assetFolders.Any(f => f.BuiltIn))
+                _assetFolders.Add(new AssetFolder { Path = starter, Name = "EasyPresent backgrounds", BuiltIn = true });
+            _settings.StarterAdded = true;
+            _settingsDirty = true;
+            MarkAssetsDirty();
         }
         AssetFolderList.ItemsSource = _assetFolders;
 
@@ -106,7 +118,7 @@ public partial class MainWindow
             AssetFolderList.SelectedItem = last;
             MainTabs.SelectedItem = AssetsTab;
         }
-        Status(added > 0 ? $"Added {added} folder(s)." : last != null ? "That folder is already in the list." : "No folder was added.");
+        if (added == 0) Status(last != null ? "That folder is already in the list." : "No folder was added.");
     }
 
     private void RemoveAssetFolder_Click(object sender, RoutedEventArgs e)
@@ -117,7 +129,6 @@ public partial class MainWindow
         MarkAssetsDirty();
         if (_assetFolders.Count > 0) AssetFolderList.SelectedIndex = Math.Min(idx, _assetFolders.Count - 1);
         else { _assetItems.Clear(); UpdateAssetUi(); }
-        Status("Folder removed from the list (nothing was deleted from your computer).");
     }
 
     private void AssetFolder_Changed(object sender, SelectionChangedEventArgs e)
@@ -140,6 +151,36 @@ public partial class MainWindow
         f.IncludeSubfolders = AssetSubChk.IsChecked == true;
         MarkAssetsDirty();
         RescanAssets();
+    }
+
+    private void RemoveAsset_Click(object sender, RoutedEventArgs e)
+    {
+        if (AssetList.SelectedItem is MediaItem v) HideAsset(v);
+    }
+
+    /// <summary>Takes a picture or video off this list only. The file in the folder on the computer is not touched.</summary>
+    private void HideAsset(MediaItem v)
+    {
+        if (AssetFolderList.SelectedItem is not AssetFolder folder) return;
+        folder.Hidden.Add(System.IO.Path.GetRelativePath(folder.Path, v.Path));
+        MarkAssetsDirty();
+        _assetItems.Remove(v);
+        UpdateAssetUi();
+        Status("Removed from this list only. To bring it back, right-click the folder.");
+    }
+
+    private void AssetUnhide_Click(object sender, RoutedEventArgs e)
+    {
+        if (AssetFolderList.SelectedItem is not AssetFolder folder) return;
+        folder.Hidden.Clear();
+        MarkAssetsDirty();
+        RescanAssets();
+    }
+
+    private void AssetFolderList_RightDown(object sender, MouseButtonEventArgs e)
+    {
+        // Right-click also selects the folder, so the menu is about the one under the mouse.
+        if (ItemsControl.ContainerFromElement(AssetFolderList, e.OriginalSource as DependencyObject) is ListBoxItem row) row.IsSelected = true;
     }
 
     private void RefreshAssets_Click(object sender, RoutedEventArgs e) => RescanAssets();
@@ -172,13 +213,14 @@ public partial class MainWindow
 
         string dir = folder.Path;
         bool sub = folder.IncludeSubfolders;
+        var hidden = new HashSet<string>(folder.Hidden, StringComparer.OrdinalIgnoreCase);
         _assetScanning = true;
         UpdateAssetUi();
 
         (List<string> Files, bool Truncated) result;
         try
         {
-            result = await Task.Run(() => ScanFolder(dir, sub));
+            result = await Task.Run(() => ScanFolder(dir, sub, hidden));
         }
         catch (Exception ex)
         {
@@ -195,7 +237,7 @@ public partial class MainWindow
     }
 
     /// <summary>Lists only pictures and videos. Every other kind of file is ignored, so it never appears in the app.</summary>
-    private static (List<string> Files, bool Truncated) ScanFolder(string dir, bool subfolders)
+    private static (List<string> Files, bool Truncated) ScanFolder(string dir, bool subfolders, HashSet<string> hidden)
     {
         var files = new List<string>();
         var options = new EnumerationOptions
@@ -210,6 +252,7 @@ public partial class MainWindow
             if (name.StartsWith("._", StringComparison.Ordinal)) continue; // junk files created by Mac computers
             var ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
             if (!MediaItem.VideoExts.Contains(ext) && !MediaItem.ImageExts.Contains(ext)) continue;
+            if (hidden.Contains(System.IO.Path.GetRelativePath(dir, f))) continue;
             if (files.Count >= MaxAssets) return (files, true);
             files.Add(f);
         }
@@ -251,15 +294,15 @@ public partial class MainWindow
 
         string empty = null;
         if (_assetFolders.Count == 0)
-            empty = "Add a folder with + Add folder, or drag a folder here. Any pictures and videos inside it will show up.";
+            empty = "Drop a folder of pictures and videos here, or press + to add one.";
         else if (folder == null)
-            empty = "Pick a folder on the left.";
+            empty = "Choose a folder.";
         else if (folder.Missing)
-            empty = "This folder could not be found. It may have been moved, renamed, or be on a drive that is not connected.";
+            empty = "This folder could not be found. It may have been moved, or its drive is not connected.";
         else if (_assetScanning && _assetItems.Count == 0)
             empty = "Looking inside the folder…";
         else if (_assetItems.Count == 0)
-            empty = "This folder has no pictures or videos.";
+            empty = folder.Hidden.Count > 0 ? "Everything in this folder was removed from the list. Right-click the folder to bring it back." : "This folder has no pictures or videos.";
 
         AssetEmptyText.Text = empty ?? "";
         AssetEmptyText.Visibility = empty == null ? Visibility.Collapsed : Visibility.Visible;
@@ -268,8 +311,7 @@ public partial class MainWindow
         int images = _assetItems.Count - videos;
         AssetCountText.Text = folder == null || folder.Missing
             ? ""
-            : $"{videos} video{(videos == 1 ? "" : "s")}, {images} image{(images == 1 ? "" : "s")}" +
-              (_assetTruncated ? $"   (showing the first {MaxAssets}; use a smaller folder to see the rest)" : "");
+            : $"{Count(videos, "video")}, {Count(images, "image")}" + (_assetTruncated ? $" (first {MaxAssets} only)" : "");
     }
 
     private void UseAsset_Click(object sender, RoutedEventArgs e)
@@ -319,7 +361,7 @@ public partial class MainWindow
     {
         if (v == null)
         {
-            Status("Click a picture or video first, then press Set as logo.");
+            Status("Click a picture or video first.");
             return;
         }
         if (!File.Exists(v.Path))
@@ -341,7 +383,7 @@ public partial class MainWindow
         MarkSettingsDirty();
         MarkLogoTiles();
         SyncToggles();
-        Status($"Logo set: {v.Name}. Press Ctrl+L to show it on the screen.");
+        Status($"{v.Name} is now the logo.");
     }
 
     private void ClearLogo_Click(object sender, RoutedEventArgs e)
@@ -352,7 +394,6 @@ public partial class MainWindow
         MarkSettingsDirty();
         MarkLogoTiles();
         SyncToggles();
-        Status("Logo cleared.");
     }
 
     private void Logo_Click(object sender, RoutedEventArgs e) => SetLogoOn(LogoBtn.IsChecked == true);
@@ -364,32 +405,10 @@ public partial class MainWindow
         if (on && !_stage.SetLogoActive(true))
         {
             SyncToggles();
-            Status("No logo chosen yet. In the Media or Assets tab, click a picture or video and press Set as logo.");
+            Status("No logo yet. In Media or Assets, click a picture and choose Set as, Logo.");
             return;
         }
         if (!on) _stage.SetLogoActive(false);
         SyncToggles();
-        Status(on ? "Logo is on the screen. Press Ctrl+L again to go back." : "Logo off.");
-    }
-
-    // =====================================================================
-    // Appearance (Style tab)
-    // =====================================================================
-    private void InitAppearanceUi()
-    {
-        switch (_settings.Appearance)
-        {
-            case "Dark": ThemeDarkRadio.IsChecked = true; break;
-            case "System": ThemeSystemRadio.IsChecked = true; break;
-            default: ThemeLightRadio.IsChecked = true; break;
-        }
-    }
-
-    private void Appearance_Click(object sender, RoutedEventArgs e)
-    {
-        string mode = ThemeDarkRadio.IsChecked == true ? "Dark" : ThemeSystemRadio.IsChecked == true ? "System" : "Light";
-        ThemeManager.Apply(mode);
-        _settings.Appearance = mode;
-        MarkSettingsDirty();
     }
 }

@@ -12,8 +12,15 @@
     <ApplicationIcon>Assets\EasyPresent.ico</ApplicationIcon>
     <Version>1.0.0</Version>
     <Product>EasyPresent</Product>
+    <Company>EasyPresent</Company>
+    <Copyright>Copyright © EasyPresent</Copyright>
+    <Description>EasyPresent</Description>
+    <AssemblyTitle>EasyPresent</AssemblyTitle>
     <!-- WPF0001: the dark Fluent theme API is marked "experimental" by Microsoft. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- Folders that were uploaded one level too deep. Without this every file in them would be built twice. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);1 - EasyPresent folder/**;Core/2 - Core folder/**;Rendering/3 - Rendering folder/**;Bibles/4 - Bibles folder/**</DefaultItemExcludes>
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
     <!-- Faster startup and steadier frame times -->
     <TieredPGO>true</TieredPGO>
     <TieredCompilation>true</TieredCompilation>
@@ -24,6 +31,45 @@
   <ItemGroup>
     <!-- The Bible files that come with the app are copied next to EasyPresent.exe -->
     <None Update="Bibles\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Bibles\4 - Bibles folder\*.json" Link="Bibles\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- So are the starter pictures and videos -->
+    <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Backgrounds\*.*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!--
+    The small ffmpeg tool is fetched once while publishing and placed in an "ffmpeg" folder beside EasyPresent.exe.
+    The app uses it only to turn WebM and MKV videos into MP4 (Windows cannot play those by itself).
+    If the download fails, publishing still works; the app then just shows the "install the add-on" message instead.
+  -->
+  <Target Name="BundleFfmpeg" AfterTargets="Publish" Condition="'$(OS)' == 'Windows_NT' And '$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <FfmpegCache>$(MSBuildProjectDirectory)\obj\ffmpeg-cache</FfmpegCache>
+      <FfmpegZip>$(FfmpegCache)\ffmpeg.zip</FfmpegZip>
+      <FfmpegOut>$(PublishDir)ffmpeg</FfmpegOut>
+    </PropertyGroup>
+    <MakeDir Directories="$(FfmpegCache);$(FfmpegOut)" />
+    <DownloadFile Condition="!Exists('$(FfmpegCache)\ffmpeg.exe') And !Exists('$(FfmpegZip)')"
+                  SourceUrl="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+                  DestinationFolder="$(FfmpegCache)" DestinationFileName="ffmpeg.zip" Retries="2" ContinueOnError="true" />
+    <DownloadFile Condition="!Exists('$(FfmpegCache)\ffmpeg.exe') And !Exists('$(FfmpegZip)')"
+                  SourceUrl="https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+                  DestinationFolder="$(FfmpegCache)" DestinationFileName="ffmpeg.zip" Retries="2" ContinueOnError="true" />
+    <Unzip Condition="!Exists('$(FfmpegCache)\ffmpeg.exe') And Exists('$(FfmpegZip)')"
+           SourceFiles="$(FfmpegZip)" DestinationFolder="$(FfmpegCache)\unzipped" ContinueOnError="true" />
+    <ItemGroup>
+      <FfmpegFound Include="$(FfmpegCache)\unzipped\**\bin\ffmpeg.exe" />
+      <FfmpegLicence Include="$(FfmpegCache)\unzipped\*\LICENSE*" />
+    </ItemGroup>
+    <Copy Condition="!Exists('$(FfmpegCache)\ffmpeg.exe') And '@(FfmpegFound)' != ''"
+          SourceFiles="@(FfmpegFound)" DestinationFiles="$(FfmpegCache)\ffmpeg.exe" ContinueOnError="true" />
+    <!-- ffmpeg's licence has to travel with it -->
+    <Copy Condition="'@(FfmpegLicence)' != ''" SourceFiles="@(FfmpegLicence)" DestinationFiles="@(FfmpegLicence->'$(FfmpegCache)\LICENSE.txt')" ContinueOnError="true" />
+    <RemoveDir Directories="$(FfmpegCache)\unzipped" ContinueOnError="true" />
+    <Delete Files="$(FfmpegZip)" ContinueOnError="true" />
+    <Copy Condition="Exists('$(FfmpegCache)\ffmpeg.exe')" SourceFiles="$(FfmpegCache)\ffmpeg.exe" DestinationFolder="$(FfmpegOut)" ContinueOnError="true" />
+    <Copy Condition="Exists('$(FfmpegCache)\LICENSE.txt')" SourceFiles="$(FfmpegCache)\LICENSE.txt" DestinationFolder="$(FfmpegOut)" ContinueOnError="true" />
+    <Warning Condition="!Exists('$(FfmpegOut)\ffmpeg.exe')" Text="ffmpeg could not be downloaded, so WebM videos will need the Microsoft Store add-on." />
+  </Target>
 
 </Project>

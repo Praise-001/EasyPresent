@@ -29,7 +29,6 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _saveTimer;
     private readonly DispatcherTimer _slideTimer;
     private readonly List<Action> _glitchRefresh = new();
-    private readonly List<ToggleButton> _posButtons = new();
 
     private bool _songsDirty, _videosDirty, _settingsDirty;
     private bool _loading = true;
@@ -45,23 +44,27 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _settings = Storage.Load<AppSettings>("settings.json");
+        TidyTransitions();
 
-        _stage = new StageState(_settings.Style, _settings.Glitch, _settings.Scripture)
+        _stage = new StageState(_settings.Style, _settings.Glitch, _settings.Scripture, _settings.Alert)
         {
             Loop = _settings.Loop,
             VideoFill = _settings.VideoFill,
+            BlackMs = (int)Math.Clamp(_settings.BlackMs, 100, 5000),
         };
         _stage.Player.IsMuted = _settings.Muted;
         _stage.Player.Volume = Math.Clamp(_settings.Volume, 0, 1);
         _stage.VideoChanged += UpdateVideoUi;
         _stage.MediaError += msg =>
         {
-            Status("Video problem: " + msg);
-            // The status bar is easy to miss, so say it out loud once for each kind of file.
-            string key = System.IO.Path.GetExtension(_stage.VideoPath ?? "").ToLowerInvariant();
-            if (_shownVideoHelp.Add(key))
+            // The full explanation comes once for each video; after that a short message is enough.
+            if (!_shownVideoHelp.Add(msg)) Status("That video could not be played.");
+            else
                 MessageBox.Show(this, msg, "This video will not play", MessageBoxButton.OK, MessageBoxImage.Information);
         };
+
+        _stage.ConvertRequested += (path, full) => _ = ConvertAndPlayAsync(path, full);
+        _stage.LogoConvertRequested += path => _ = ConvertLogoAsync(path);
 
         _preview = new StageView(_stage);
         PreviewBox.Child = _preview;
@@ -99,20 +102,17 @@ public partial class MainWindow : Window
         Height = Math.Max(MinHeight, _settings.WindowHeight);
         if (_settings.WindowMaximized) WindowState = WindowState.Maximized;
         SongbookCol.Width = new GridLength(Math.Clamp(_settings.LeftColumn, 200, 600));
-        RightCol.Width = new GridLength(Math.Clamp(_settings.RightColumn, 400, 900));
+        RightCol.Width = new GridLength(Math.Clamp(_settings.RightColumn, 380, 900));
 
         // ----- controls -----
-        BuildPositionGrid();
-        BuildStyleTab();
-        BuildGlitchTab();
         BuildQuickGlitchBoxes();
         LoadLiveControls();
         InitPresentations();
         InitAssets();
         InitBible();
-        BuildScriptureTab();
-        InitBackgrounds();
-        InitAppearanceUi();
+        InitAlert();
+        BuildStyleTab();
+        BuildMediaMenus();
         RefreshMonitors();
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -142,6 +142,8 @@ public partial class MainWindow : Window
                        ?? new MediaItem { Path = last, Name = System.IO.Path.GetFileNameWithoutExtension(last) };
             UseMediaItem(item, fromUser: false);
         }
+
+        _ = LookForUpdateQuietlyAsync();
     }
 
     // =====================================================================
@@ -163,7 +165,7 @@ public partial class MainWindow : Window
                 Lyrics =
                     "[Verse 1]\nType or paste your lyrics here\nLeave a blank line to start a new slide\n\n" +
                     "[Chorus]\nClick a slide on the right to put it on the screen\nUse the arrow keys to go to the next one\n\n" +
-                    "[Bridge]\nPress Ctrl+G to glitch the line that is showing",
+                    "[Bridge]\nPress Ctrl+P to show it on the projector",
             });
         }
 
@@ -203,6 +205,7 @@ public partial class MainWindow : Window
     private void RestartSaveTimer()
     {
         _saveTimer.Stop();
+        _saveTimer.Interval = TimeSpan.FromMilliseconds(800);
         _saveTimer.Start();
     }
 
@@ -210,16 +213,18 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (_songsDirty) { _songsDirty = false; Storage.Save("songs.json", new SongBook { Songs = _songs.ToList() }); }
-            if (_videosDirty) { _videosDirty = false; Storage.Save("videos.json", new VideoLibrary { Videos = _media.ToList() }); }
-            if (_presDirty) { _presDirty = false; Storage.Save("presentations.json", new PresentationLibrary { Items = _presentations.ToList() }); }
-            if (_assetsDirty) { _assetsDirty = false; Storage.Save("assets.json", new AssetLibrary { Folders = _assetFolders.ToList() }); }
-            if (_settingsDirty) { _settingsDirty = false; Storage.Save("settings.json", _settings); }
+            if (_songsDirty) { Storage.Save("songs.json", new SongBook { Songs = _songs.ToList() }); _songsDirty = false; }
+            if (_videosDirty) { Storage.Save("videos.json", new VideoLibrary { Videos = _media.ToList() }); _videosDirty = false; }
+            if (_presDirty) { Storage.Save("presentations.json", new PresentationLibrary { Items = _presentations.ToList() }); _presDirty = false; }
+            if (_assetsDirty) { Storage.Save("assets.json", new AssetLibrary { Folders = _assetFolders.ToList() }); _assetsDirty = false; }
+            if (_settingsDirty) { Storage.Save("settings.json", _settings); _settingsDirty = false; }
         }
         catch (Exception ex)
         {
             Storage.Log("Save failed: " + ex);
-            Status("Could not save: " + ex.Message);
+            Status("Could not save: " + ex.Message + " EasyPresent will try again.");
+            _saveTimer.Interval = TimeSpan.FromSeconds(10); // what was not saved is still marked, so this tries it again
+            _saveTimer.Start();
         }
     }
 
@@ -237,17 +242,59 @@ public partial class MainWindow : Window
         _output?.Close();
         _stage.Glitch.SetRunning(false);
         _stage.Player.Close();
+        VideoConverter.StopAll();
     }
 
-    private void Status(string text) => StatusText.Text = text;
+    private DispatcherTimer _toastTimer;
+
+    /// <summary>Shows a short message for a few seconds. "keep" leaves it up until the next message or HideStatus.</summary>
+    private void Status(string text, bool keep = false)
+    {
+        if (_loading) return; // the window is still being built: nobody has asked for anything yet
+        StatusText.Text = text;
+        Toast.Visibility = Visibility.Visible;
+        if (_toastTimer == null)
+        {
+            _toastTimer = new DispatcherTimer();
+            _toastTimer.Tick += (_, _) => HideStatus();
+        }
+        _toastTimer.Stop();
+        if (keep) return;
+        _toastTimer.Interval = TimeSpan.FromMilliseconds(2200 + 45 * text.Length); // longer messages stay longer
+        _toastTimer.Start();
+    }
+
+    private void HideStatus()
+    {
+        _toastTimer?.Stop();
+        Toast.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>"1 song", "2 songs".</summary>
+    private static string Count(int n, string one) => $"{n} {one}{(n == 1 ? "" : "s")}";
+
+    // The preview gives way on small laptop screens, so the slides always have room.
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        PreviewBox.MaxHeight = Math.Clamp(ActualHeight * 0.34, 150, 460);
+
+    /// <summary>Opens the choices of a drop-down button.</summary>
+    private void Menu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } b) return;
+        menu.PlacementTarget = b;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
 
     // =====================================================================
     // Songbook
     // =====================================================================
     private void UpdateSongCount()
     {
-        int shown = _songView.Cast<object>().Count();
-        SongCountText.Text = _searchTerms.Length == 0 ? $"{_songs.Count} songs" : $"{shown} of {_songs.Count}";
+        bool searching = _searchTerms.Length > 0;
+        SongSearchBox.Tag = "Search " + Count(_songs.Count, "song");
+        SongCountText.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
+        if (searching) SongCountText.Text = $"{_songView.Cast<object>().Count()} of {_songs.Count}";
     }
 
     private void NewSong_Click(object sender, RoutedEventArgs e)
@@ -295,9 +342,6 @@ public partial class MainWindow : Window
             foreach (var sl in LyricsParser.Parse(song.Lyrics)) _slides.Add(sl);
             if (_liveSong == song && _liveIndex >= 0 && _liveIndex < _slides.Count)
                 SlideList.SelectedIndex = _liveIndex;
-            Status(_slides.Count == 0
-                ? "This song has no lyrics yet. Type them in the Song tab."
-                : $"{_slides.Count} slides. Click one to put it on the screen. Arrow keys move between slides.");
         }
     }
 
@@ -329,11 +373,12 @@ public partial class MainWindow : Window
         if (index < 0 || index >= _slides.Count) return;
         var slide = _slides[index];
         if (_stage.HasSlide) CloseSlide(); // choosing a lyric slide takes the PDF / PowerPoint page off the screen
+        bool back = _liveIndex >= 0 && index < _liveIndex; // transitions that move go the other way
         _liveSong = _slideSource == SlideSource.Song ? SongList.SelectedItem as Song : null;
         _liveIndex = index;
 
         SlideList.SelectedIndex = index;
-        SlideList.ScrollIntoView(slide);
+        SteadyScroll.Show(SlideList, index);
 
         bool changed = slide.Text != _stage.DisplayedText;
         if (changed && OneShotChk.IsChecked == true && _stage.GlitchEnabled)
@@ -341,14 +386,24 @@ public partial class MainWindow : Window
 
         UpdateScriptureBackground(_slideSource == SlideSource.Bible);
         var (stageText, stageRef) = StageTextFor(slide);
-        _stage.SetText(stageText, stageRef, _slideSource == SlideSource.Bible);
+        _stage.SetText(stageText, stageRef, _slideSource == SlideSource.Bible, back);
         if (!_stage.TextVisible) _stage.SetTextVisible(true);
         SyncToggles();
-        Status($"On screen: {(_slideSource == SlideSource.Bible ? _passageTitle : _liveSong?.DisplayTitle)}  ·  {slide.Label}");
     }
 
     private void NextSlide() => GoToSlide(Math.Max(0, SlideList.SelectedIndex + 1));
     private void PrevSlide() => GoToSlide(Math.Max(0, SlideList.SelectedIndex - 1));
+
+    // Back and Next above the slides: they turn PDF / PowerPoint pages too, when that is what you are showing.
+    private void Back_Click(object sender, RoutedEventArgs e) => LiveStep(-1);
+    private void Next_Click(object sender, RoutedEventArgs e) => LiveStep(+1);
+
+    private void LiveStep(int delta)
+    {
+        if (_stage.HasSlide || (PresTab.IsSelected && _browseSource != null)) PresStep(delta);
+        else if (delta > 0) NextSlide();
+        else PrevSlide();
+    }
 
     // =====================================================================
     // Keyboard shortcuts
@@ -365,6 +420,8 @@ public partial class MainWindow : Window
                 case Key.G: ToggleGlitch(); e.Handled = true; break;
                 case Key.M: ToggleMute(); e.Handled = true; break;
                 case Key.L: ToggleLogo(); e.Handled = true; break;
+                case Key.K: ToggleBlack(); e.Handled = true; break;
+                case Key.E: ToggleAlert(); e.Handled = true; break;
                 case Key.B:
                     MainTabs.SelectedItem = BibleTab;
                     BibleRefBox.Focus();
@@ -384,7 +441,7 @@ public partial class MainWindow : Window
         var focus = Keyboard.FocusedElement as DependencyObject;
         if (focus is TextBoxBase) return;                                // typing
         if (focus is ComboBox { IsDropDownOpen: true }) return;
-        bool inLists = focus != null && (SongList.IsAncestorOf(focus) || VideoList.IsAncestorOf(focus) || ImageList.IsAncestorOf(focus) || PresList.IsAncestorOf(focus) || MediaCategoryList.IsAncestorOf(focus) || AssetList.IsAncestorOf(focus) || AssetFolderList.IsAncestorOf(focus) || BibleBookList.IsAncestorOf(focus) || BibleChapterList.IsAncestorOf(focus) || BibleVerseList.IsAncestorOf(focus) || BibleVersionList.IsAncestorOf(focus) || BibleHistoryList.IsAncestorOf(focus) || BibleSearchList.IsAncestorOf(focus));
+        bool inLists = focus != null && (SongList.IsAncestorOf(focus) || VideoList.IsAncestorOf(focus) || ImageList.IsAncestorOf(focus) || PresList.IsAncestorOf(focus) || MediaCategoryList.IsAncestorOf(focus) || AssetList.IsAncestorOf(focus) || AssetFolderList.IsAncestorOf(focus) || BibleBookList.IsAncestorOf(focus) || BibleChapterList.IsAncestorOf(focus) || BibleVerseList.IsAncestorOf(focus) || BibleVersionList.IsAncestorOf(focus) || BibleHistoryList.IsAncestorOf(focus) || BibleSearchList.IsAncestorOf(focus) || StyleNav.IsAncestorOf(focus));
 
         if (e.Key == Key.Enter && focus != null && SongList.IsAncestorOf(focus))
         {
@@ -449,15 +506,15 @@ public partial class MainWindow : Window
 
     private void ToggleText(bool fromButton = false)
     {
+        // Scripture that was taken off for a picture comes back with its own background, not with that picture.
+        if (!_stage.TextVisible && _stage.IsScripture) UpdateScriptureBackground(true);
         _stage.SetTextVisible(!_stage.TextVisible);
         SyncToggles();
-        Status(_stage.TextVisible ? "Text is showing." : "Text hidden. Only the video is on the screen.");
     }
 
     private void ToggleGlitch(bool fromButton = false)
     {
         SetGlitch(!_stage.GlitchEnabled);
-        Status(_stage.GlitchEnabled ? "Glitch effect on." : "Glitch effect off.");
     }
 
     private void SetGlitch(bool on)
@@ -473,20 +530,33 @@ public partial class MainWindow : Window
         _settings.Muted = _stage.Player.IsMuted;
         MarkSettingsDirty();
         SyncToggles();
-        Status(_stage.Player.IsMuted ? "Video sound muted." : "Video sound on.");
+    }
+
+    private void Black_Click(object sender, RoutedEventArgs e) => SetBlack(BlackBtn.IsChecked == true);
+
+    private void ToggleBlack() => SetBlack(!_stage.Blackout);
+
+    private void SetBlack(bool on)
+    {
+        _stage.SetBlackout(on);
+        SyncToggles();
     }
 
     private void SyncToggles()
     {
         PresentBtn.IsChecked = _output != null;
+        PresentBtn.Content = _output != null ? "Presenting" : "Present";
+        PreviewFrame.SetResourceReference(Border.BorderBrushProperty, _output != null ? "Live" : "ControlBorder");
         TextBtn.IsChecked = _stage.TextVisible;
         GlitchBtn.IsChecked = _stage.GlitchEnabled;
         MuteBtn.IsChecked = _stage.Player.IsMuted;
         LogoBtn.IsChecked = _stage.LogoActive;
-        MuteBtn.Content = _stage.Player.IsMuted ? "Muted  (Ctrl+M)" : "Sound on  (Ctrl+M)";
+        BlackBtn.IsChecked = _stage.Blackout;
+        AlertBtn.IsChecked = _stage.Alert.On;
     }
 
-    private void OneShot_Click(object sender, RoutedEventArgs e) { }
+    private void GlitchMore_Click(object sender, RoutedEventArgs e) =>
+        GlitchMorePanel.Visibility = GlitchMoreBtn.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
     // =====================================================================
     // Projector output
@@ -518,15 +588,12 @@ public partial class MainWindow : Window
         {
             if (_output == win) _output = null;
             SyncToggles();
-            Status("Output closed.");
         };
         win.Show();
         Activate(); // keep keyboard focus here, not on the projector
 
         SyncToggles();
-        Status(windowed
-            ? "Only one screen found, so the output opened in a window. Connect a projector and press Ctrl+P twice to use it."
-            : $"Presenting on screen {m.Number}. Ctrl+P again to stop.");
+        if (windowed) Status("Only one screen was found, so the output opened in a window. Connect a projector, then press Present twice.");
     }
 
     private void RefreshMonitors()
@@ -571,7 +638,7 @@ public partial class MainWindow : Window
             bool stillThere = _monitors.Any(x => x.Device == _outputDevice);
             _output.Close();
             if (stillThere) TogglePresent();     // resolution changed: reopen on the same screen
-            else Status("The projector was disconnected. Output closed.");
+            else Status("The projector was disconnected.");
         }));
     }
 
@@ -588,7 +655,7 @@ public partial class MainWindow : Window
         bool images = ImagesSelected;
         VideoList.Visibility = images ? Visibility.Collapsed : Visibility.Visible;
         ImageList.Visibility = images ? Visibility.Visible : Visibility.Collapsed;
-        AddMediaBtn.Content = images ? "+ Add images" : "+ Add videos";
+        AddMediaBtn.Content = images ? "Add images" : "Add videos";
         UpdateMediaCount();
     }
 
@@ -625,6 +692,7 @@ public partial class MainWindow : Window
             var item = new MediaItem { Path = f, Name = System.IO.Path.GetFileNameWithoutExtension(f) };
             _media.Add(item);
             Thumbnails.Request(item);
+            _ = VideoConverter.PrepareAsync(f); // kinds of video Windows cannot play get their MP4 copy made now, quietly
             added++;
         }
         if (added > 0) MarkVideosDirty();
@@ -632,9 +700,8 @@ public partial class MainWindow : Window
 
         string kind = images ? "image" : "video";
         string other = images ? "Videos" : "Images";
-        var msg = added > 0 ? $"Added {added} {kind}(s)." : $"No new {kind}s were added.";
-        if (wrongTab > 0) msg += $" {wrongTab} file(s) were the other type: add those in the {other} tab.";
-        Status(msg);
+        if (wrongTab > 0) Status($"{Count(wrongTab, "file")} skipped. Add {(wrongTab == 1 ? "it" : "them")} under {other}.");
+        else if (added == 0) Status($"No new {kind}s were added.");
     }
 
     private void MediaList_DragOver(object sender, DragEventArgs e)
@@ -653,18 +720,15 @@ public partial class MainWindow : Window
         if (MediaCountText == null) return;
         int videos = _media.Count(m => !m.IsImage);
         int images = _media.Count - videos;
-        MediaCountText.Text = ImagesSelected
-            ? $"{images} image{(images == 1 ? "" : "s")}"
-            : $"{videos} video{(videos == 1 ? "" : "s")}";
+        MediaCountText.Text = ImagesSelected ? Count(images, "image") : Count(videos, "video");
+        bool empty = (ImagesSelected ? images : videos) == 0;
+        MediaEmptyText.Text = ImagesSelected ? "Drop images here, or press Add images." : "Drop videos here, or press Add videos.";
+        MediaEmptyText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RemoveMedia_Click(object sender, RoutedEventArgs e)
     {
-        if (ListFor(sender).SelectedItem is not MediaItem v) return;
-        _media.Remove(v);
-        MarkVideosDirty();
-        UpdateMediaCount();
-        Status("Removed from the library (the file itself was not deleted).");
+        if (ListFor(sender).SelectedItem is MediaItem v) RemoveFromList(v);
     }
 
     private void UseMedia_Click(object sender, RoutedEventArgs e)
@@ -680,6 +744,53 @@ public partial class MainWindow : Window
     }
 
     private readonly HashSet<string> _shownVideoHelp = new();
+
+    private static bool SameFile(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Windows could not play this video itself: make an MP4 copy once (kept for next time) and play that.
+    /// </summary>
+    private async Task ConvertAndPlayAsync(string source, bool full)
+    {
+        string name = System.IO.Path.GetFileNameWithoutExtension(source);
+        try
+        {
+            Status($"Preparing {name}...", keep: true);
+            await VideoConverter.ConvertAsync(source, full, percent => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (SameFile(_activePath, source)) Status($"Preparing {name}... {percent}%", keep: true);
+            })));
+
+            // Only play it if that is still the background you chose while the copy was being made.
+            if (StatusText.Text.StartsWith("Preparing " + name, StringComparison.Ordinal)) HideStatus();
+            if (!SameFile(_activePath, source)) return;
+            _stage.PlayVideo(source); // plays the finished copy
+        }
+        catch (Exception ex)
+        {
+            Storage.Log("Could not convert " + source + ": " + ex.Message);
+            if (StatusText.Text.StartsWith("Preparing " + name, StringComparison.Ordinal)) HideStatus();
+            if (!SameFile(_activePath, source)) return;
+            _stage.RaiseMediaError(StageState.DescribeFailure(source, ex.Message));
+        }
+    }
+
+    private async Task ConvertLogoAsync(string source)
+    {
+        try
+        {
+            Status("Preparing the logo video...", keep: true);
+            await VideoConverter.ConvertAsync(source, false, null);
+            HideStatus();
+            _stage.LogoCopyReady(source);
+        }
+        catch (Exception ex)
+        {
+            Storage.Log("Could not convert logo " + source + ": " + ex.Message);
+            HideStatus();
+            _stage.RaiseMediaError(StageState.DescribeFailure(source, ex.Message));
+        }
+    }
 
     private void UseMediaItem(MediaItem v, bool fromUser = true, bool temporary = false)
     {
@@ -699,6 +810,7 @@ public partial class MainWindow : Window
         bool scriptureTakenOff = false;
         if (fromUser && !temporary && (_scriptureMode || _stage.IsScripture))
         {
+            if (_scriptureMode) _bgOfScripture = _activePath ?? ""; // what was behind the verse (empty = black), for when it comes back
             _scriptureMode = false;
             _bgBeforeScripture = null;
             if (_stage.TextVisible)
@@ -731,24 +843,22 @@ public partial class MainWindow : Window
         {
             _stage.SetTextVisible(false);
             SyncToggles();
-            Status("Picture on screen: " + v.Name + ". The text is hidden. Click a slide or press Ctrl+T to bring it back.");
+            Status("The words are hidden while the picture shows. Click a slide to bring them back.");
             return;
         }
-        Status(scriptureTakenOff
-            ? "Showing " + v.Name + ". The scripture was taken off the screen. Click a verse to bring it back."
-            : "Background: " + v.Name);
+        if (scriptureTakenOff) Status("The scripture was taken off the screen. Click a verse to bring it back.");
     }
 
     private void NoBackground_Click(object sender, RoutedEventArgs e)
     {
         _scriptureMode = false; // you chose "no background" yourself, so the scripture background no longer applies
         _bgBeforeScripture = null;
+        _bgOfScripture = null;
         _stage.ClearVideo();
         _activePath = null;
         MarkActiveTiles();
         _settings.LastVideo = null;
         MarkSettingsDirty();
-        Status("Background cleared (black).");
     }
 
     private void PlayPause_Click(object sender, RoutedEventArgs e) => _stage.TogglePlay();
@@ -770,7 +880,7 @@ public partial class MainWindow : Window
     private void UpdateVideoUi()
     {
         PlayBtn.IsEnabled = _stage.HasVideo;
-        PlayBtn.Content = _stage.IsPlaying ? "Pause" : "Play";
+        PlayBtn.Content = _stage.IsPlaying ? "\uE769" : "\uE768"; // pause / play
     }
 
     private void LoadLiveControls()
@@ -780,117 +890,11 @@ public partial class MainWindow : Window
         VolumeSlider.Value = _settings.Volume;
         VolumeSlider.ValueChanged += (_, _) =>
         {
-            _stage.Player.Volume = VolumeSlider.Value;
+            _stage.SetVolume(VolumeSlider.Value);
             _settings.Volume = VolumeSlider.Value;
             MarkSettingsDirty();
         };
         SyncToggles();
-    }
-
-    // =====================================================================
-    // Text style tab
-    // =====================================================================
-    private static readonly string[] PosNames = { "Top|Left", "Top|Center", "Top|Right", "Middle|Left", "Middle|Center", "Middle|Right", "Bottom|Left", "Bottom|Center", "Bottom|Right" };
-    private static readonly string[] PosArrows = { "↖", "↑", "↗", "←", "●", "→", "↙", "↓", "↘" };
-
-    private static List<string> InstalledFonts() =>
-        Fonts.SystemFontFamilies.Select(f => f.Source).Distinct().OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
-
-    private void BuildPositionGrid()
-    {
-        for (int i = 0; i < 9; i++)
-        {
-            var b = new ToggleButton { Style = (Style)FindResource("GridToggle"), Content = PosArrows[i], Tag = PosNames[i] };
-            b.Click += (s, _) =>
-            {
-                var parts = ((string)((ToggleButton)s).Tag).Split('|');
-                _settings.Style.VAlign = parts[0];
-                _settings.Style.HAlign = parts[1];
-                SyncPositionButtons();
-                _stage.NotifyStyleChanged();
-                MarkSettingsDirty();
-            };
-            _posButtons.Add(b);
-            PosGrid.Children.Add(b);
-        }
-    }
-
-    private void SyncPositionButtons()
-    {
-        string cur = _settings.Style.VAlign + "|" + _settings.Style.HAlign;
-        foreach (var b in _posButtons) b.IsChecked = (string)b.Tag == cur;
-    }
-
-    private void BuildStyleTab()
-    {
-        var s = _settings.Style;
-        var fonts = InstalledFonts();
-        if (!fonts.Contains(s.FontFamily)) fonts.Insert(0, s.FontFamily);
-        FontBox.ItemsSource = fonts;
-        FontBox.SelectedItem = s.FontFamily;
-
-        SizeSlider.Value = s.FontSize;
-        MarginSlider.Value = s.Margin;
-        SpacingSlider.Value = s.LineSpacing;
-        BoldChk.IsChecked = s.Bold;
-        ItalicChk.IsChecked = s.Italic;
-        UpperChk.IsChecked = s.Uppercase;
-        AutoShrinkChk.IsChecked = s.AutoShrink;
-        OutlineChk.IsChecked = s.OutlineOn;
-        OutlineSlider.Value = s.OutlineWidth;
-        ShadowChk.IsChecked = s.ShadowOn;
-        ShadowSlider.Value = s.ShadowBlur;
-        FadeChk.IsChecked = s.FadeOn;
-        FadeSlider.Value = s.FadeMs;
-        ImageHidesChk.IsChecked = _settings.ImageHidesText;
-        ImageHidesChk.Click += (_, _) => { _settings.ImageHidesText = ImageHidesChk.IsChecked == true; MarkSettingsDirty(); };
-        TextColorBtn.Value = s.Color;
-        OutlineColorBtn.Value = s.OutlineColor;
-        ShadowColorBtn.Value = s.ShadowColor;
-        SyncPositionButtons();
-        UpdateStyleLabels();
-
-        FontBox.SelectionChanged += (_, _) => StyleControlChanged();
-        foreach (var sl in new[] { SizeSlider, MarginSlider, SpacingSlider, OutlineSlider, ShadowSlider, FadeSlider })
-            sl.ValueChanged += (_, _) => StyleControlChanged();
-        foreach (var cb in new[] { BoldChk, ItalicChk, UpperChk, AutoShrinkChk, OutlineChk, ShadowChk, FadeChk })
-            cb.Click += (_, _) => StyleControlChanged();
-        foreach (var cbtn in new[] { TextColorBtn, OutlineColorBtn, ShadowColorBtn })
-            cbtn.ColorChanged += _ => StyleControlChanged();
-    }
-
-    private void UpdateStyleLabels()
-    {
-        SizeLabel.Text = ((int)SizeSlider.Value).ToString();
-        MarginLabel.Text = ((int)MarginSlider.Value).ToString();
-        SpacingLabel.Text = SpacingSlider.Value.ToString("0.00");
-        FadeLabel.Text = ((int)FadeSlider.Value) + " ms";
-    }
-
-    private void StyleControlChanged()
-    {
-        if (_loading) return;
-        var s = _settings.Style;
-        if (FontBox.SelectedItem is string f) s.FontFamily = f;
-        s.FontSize = SizeSlider.Value;
-        s.Margin = MarginSlider.Value;
-        s.LineSpacing = SpacingSlider.Value;
-        s.Bold = BoldChk.IsChecked == true;
-        s.Italic = ItalicChk.IsChecked == true;
-        s.Uppercase = UpperChk.IsChecked == true;
-        s.AutoShrink = AutoShrinkChk.IsChecked == true;
-        s.OutlineOn = OutlineChk.IsChecked == true;
-        s.OutlineWidth = OutlineSlider.Value;
-        s.ShadowOn = ShadowChk.IsChecked == true;
-        s.ShadowBlur = ShadowSlider.Value;
-        s.FadeOn = FadeChk.IsChecked == true;
-        s.FadeMs = FadeSlider.Value;
-        s.Color = TextColorBtn.Value;
-        s.OutlineColor = OutlineColorBtn.Value;
-        s.ShadowColor = ShadowColorBtn.Value;
-        UpdateStyleLabels();
-        _stage.NotifyStyleChanged();
-        MarkSettingsDirty();
     }
 
     // =====================================================================
@@ -904,9 +908,9 @@ public partial class MainWindow : Window
         ModeBox.SelectedValue = _settings.Glitch.Mode;
         if (ModeBox.SelectedIndex < 0) ModeBox.SelectedIndex = 0;
 
-        EffectBox.ItemsSource = new[] { "Effect preset…" }.Concat(GlitchPresets.Effects.Select(x => x.Name)).ToList();
+        EffectBox.ItemsSource = new[] { "Effect" }.Concat(GlitchPresets.Effects.Select(x => x.Name)).ToList();
         EffectBox.SelectedIndex = 0;
-        PaletteBox.ItemsSource = new[] { "Palette…" }.Concat(GlitchPresets.Palettes.Select(x => x.Name)).ToList();
+        PaletteBox.ItemsSource = new[] { "Palette" }.Concat(GlitchPresets.Palettes.Select(x => x.Name)).ToList();
         PaletteBox.SelectedIndex = 0;
     }
 
@@ -927,7 +931,6 @@ public partial class MainWindow : Window
         _stage.NotifyGlitchSettingsChanged(false);
         _stage.Glitch.Restart();
         MarkSettingsDirty();
-        Status("Effect: " + GlitchPresets.Effects[EffectBox.SelectedIndex - 1].Name);
         _loading = true; EffectBox.SelectedIndex = 0; _loading = false;
     }
 
@@ -938,161 +941,7 @@ public partial class MainWindow : Window
         RefreshGlitchControls();
         _stage.NotifyGlitchSettingsChanged(false);
         MarkSettingsDirty();
-        Status("Palette: " + GlitchPresets.Palettes[PaletteBox.SelectedIndex - 1].Name);
         _loading = true; PaletteBox.SelectedIndex = 0; _loading = false;
-    }
-
-    // =====================================================================
-    // Glitch tuning tab (built in code: many near-identical slider rows)
-    // =====================================================================
-    private void RefreshGlitchControls()
-    {
-        bool was = _loading;
-        _loading = true;
-        foreach (var r in _glitchRefresh) r();
-        _loading = was;
-    }
-
-    private void GlitchChanged(bool layout = false)
-    {
-        if (_loading) return;
-        _stage.NotifyGlitchSettingsChanged(layout);
-        MarkSettingsDirty();
-    }
-
-    private void BuildGlitchTab()
-    {
-        var g = _settings.Glitch;
-        var host = GlitchPanel;
-
-        host.Children.Add(new TextBlock
-        {
-            Style = (Style)FindResource("Hint"),
-            Margin = new Thickness(0, 0, 0, 10),
-            Text = "Turn the glitch on or off with Ctrl+G. Pick the animation, effect and palette in the boxes next to the preview. " +
-                   "Everything here fine-tunes how it looks, and is remembered.",
-        });
-
-        // --- colours ---
-        host.Children.Add(Heading("COLOURS"));
-        var colours = new WrapPanel();
-        AddColour(colours, "Background", () => g.Bg, v => g.Bg = v);
-        AddColour(colours, "Text", () => g.Primary, v => g.Primary = v);
-        AddColour(colours, "Glitch A", () => g.Secondary, v => g.Secondary = v);
-        AddColour(colours, "Glitch B / glow", () => g.Accent, v => g.Accent = v);
-        host.Children.Add(colours);
-
-        var fromVideo = new Button { Content = "Take colours from the current background", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2, 6, 0, 12) };
-        fromVideo.Click += (_, _) => ColorsFromVideoFrame();
-        host.Children.Add(fromVideo);
-
-        // --- sliders ---
-        host.Children.Add(Heading("EFFECT STRENGTH  (tick to switch an effect on or off)"));
-        AddVfxRow(host, "Glitch frequency", g.Freq);
-        AddVfxRow(host, "RGB colour split", g.Aberration);
-        AddVfxRow(host, "Slice shift", g.Slice);
-        AddVfxRow(host, "Scanlines", g.Scanlines);
-        AddVfxRow(host, "Grain", g.Noise);
-        AddVfxRow(host, "Vignette and glow", g.Vignette);
-
-        // --- toggles ---
-        host.Children.Add(Heading("OPTIONS", 14));
-        AddCheck(host, "VHS tracking band", () => g.VhsTracking, v => g.VhsTracking = v, false);
-        AddCheck(host, "Shake the background video during glitches", () => g.ShakeVideo, v => g.ShakeVideo = v, false);
-        AddCheck(host, "Loop in / out cycle (the text disappears and comes back every few seconds)", () => g.AutoCycle, v => g.AutoCycle = v, false);
-        AddCheck(host, "ALL CAPS", () => g.Uppercase, v => g.Uppercase = v, true);
-
-        // --- font ---
-        host.Children.Add(Heading("GLITCH FONT", 14));
-        var fonts = InstalledFonts();
-        fonts.Insert(0, "(same as lyrics)");
-        if (!string.IsNullOrWhiteSpace(g.FontFamily) && !fonts.Contains(g.FontFamily)) fonts.Add(g.FontFamily);
-        var fontBox = new ComboBox { ItemsSource = fonts, Width = 280, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2) };
-        Action loadFont = () => fontBox.SelectedItem = string.IsNullOrWhiteSpace(g.FontFamily) ? "(same as lyrics)" : g.FontFamily;
-        loadFont();
-        fontBox.SelectionChanged += (_, _) =>
-        {
-            if (_loading || fontBox.SelectedItem is not string f) return;
-            g.FontFamily = f == "(same as lyrics)" ? "" : f;
-            GlitchChanged(true);
-        };
-        _glitchRefresh.Add(loadFont);
-        host.Children.Add(fontBox);
-
-        var size = new Grid { Margin = new Thickness(2, 6, 0, 0) };
-        size.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
-        size.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
-        size.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
-        size.Children.Add(new TextBlock { Text = "Glitch text size", VerticalAlignment = VerticalAlignment.Center });
-        var sizeSlider = new Slider { Minimum = 0.5, Maximum = 2, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
-        var sizeLabel = new TextBlock { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(sizeSlider, 1);
-        Grid.SetColumn(sizeLabel, 2);
-        size.Children.Add(sizeSlider);
-        size.Children.Add(sizeLabel);
-        Action loadSize = () => { sizeSlider.Value = g.SizeScale; sizeLabel.Text = g.SizeScale.ToString("0.00") + "×"; };
-        loadSize();
-        sizeSlider.ValueChanged += (_, _) =>
-        {
-            sizeLabel.Text = sizeSlider.Value.ToString("0.00") + "×";
-            if (_loading) return;
-            g.SizeScale = sizeSlider.Value;
-            GlitchChanged(true);
-        };
-        _glitchRefresh.Add(loadSize);
-        host.Children.Add(size);
-    }
-
-    private TextBlock Heading(string text, double top = 0) =>
-        new() { Text = text, Style = (Style)FindResource("SectionTitle"), Margin = new Thickness(0, top, 0, 4) };
-
-    private void AddColour(Panel host, string label, Func<string> get, Action<string> set)
-    {
-        var btn = new ColorButton { Value = get() };
-        btn.ColorChanged += c => { set(c); GlitchChanged(false); };
-        _glitchRefresh.Add(() => btn.Value = get());
-        host.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) });
-        host.Children.Add(btn);
-        host.Children.Add(new Border { Width = 14 });
-    }
-
-    private void AddCheck(Panel host, string label, Func<bool> get, Action<bool> set, bool layout)
-    {
-        var cb = new CheckBox { Content = label, IsChecked = get(), Margin = new Thickness(2, 3, 2, 3) };
-        cb.Click += (_, _) => { set(cb.IsChecked == true); GlitchChanged(layout); };
-        _glitchRefresh.Add(() => cb.IsChecked = get());
-        host.Children.Add(cb);
-    }
-
-    private void AddVfxRow(Panel host, string label, VfxParam p)
-    {
-        var row = new Grid { Margin = new Thickness(0, 1, 0, 1) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
-
-        var cb = new CheckBox { Content = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 3, 2, 3) };
-        var sl = new Slider { Minimum = 0, Maximum = 100, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
-        var val = new TextBlock { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(sl, 1);
-        Grid.SetColumn(val, 2);
-        row.Children.Add(cb);
-        row.Children.Add(sl);
-        row.Children.Add(val);
-
-        Action load = () => { cb.IsChecked = p.Enabled; sl.Value = p.Value; val.Text = ((int)p.Value).ToString(); };
-        load();
-        _glitchRefresh.Add(load);
-
-        cb.Click += (_, _) => { p.Enabled = cb.IsChecked == true; GlitchChanged(); };
-        sl.ValueChanged += (_, _) =>
-        {
-            val.Text = ((int)sl.Value).ToString();
-            if (_loading) return;
-            p.Value = sl.Value;
-            GlitchChanged();
-        };
-        host.Children.Add(row);
     }
 
     private void ColorsFromVideoFrame()
@@ -1127,7 +976,6 @@ public partial class MainWindow : Window
             RefreshGlitchControls();
             _stage.NotifyGlitchSettingsChanged(false);
             MarkSettingsDirty();
-            Status("Glitch colours taken from the video.");
         }
         catch (Exception ex)
         {

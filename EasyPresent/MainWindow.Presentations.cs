@@ -103,7 +103,7 @@ public partial class MainWindow
             PresList.SelectedItem = firstNew; // opens it: every page appears in the grid
             PresList.ScrollIntoView(firstNew);
         }
-        if (skipped > 0) PresStatus.Text = $"{skipped} file(s) were not PDF or PowerPoint and were skipped.";
+        if (skipped > 0) Status($"{Count(skipped, "file")} skipped: not PDF or PowerPoint.");
     }
 
     private void RemovePres_Click(object sender, RoutedEventArgs e)
@@ -118,7 +118,8 @@ public partial class MainWindow
             _pages.Clear();
             _browseFile = null;
             _browseSource = null;
-            PresStatus.Text = "Removed from the list (the file itself was not deleted).";
+            PresNote("Drop PDF or PowerPoint files here.");
+            UpdatePresUi();
         }
     }
 
@@ -128,6 +129,13 @@ public partial class MainWindow
     private async void PresList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (PresList.SelectedItem is PresentationFile f) await OpenPresentationAsync(f);
+    }
+
+    /// <summary>The words in the middle of the page area: what to do, what is happening, or what went wrong. Null for none.</summary>
+    private void PresNote(string text)
+    {
+        PresStatus.Text = text ?? "";
+        PresStatus.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async Task OpenPresentationAsync(PresentationFile f)
@@ -144,18 +152,18 @@ public partial class MainWindow
         if (!File.Exists(f.Path))
         {
             f.Missing = true;
-            PresStatus.Text = "That file could not be found. It may have been moved or deleted.";
+            PresNote("That file could not be found. It may have been moved or deleted.");
             return;
         }
         f.Missing = false;
-        PresStatus.Text = $"Opening {f.Name}…";
+        PresNote($"Opening {f.Name}…");
 
         IPageSource src;
         try
         {
             src = await PresentationLoader.OpenAsync(f.Path, msg => Dispatcher.Invoke(() =>
             {
-                if (!ct.IsCancellationRequested) PresStatus.Text = msg;
+                if (!ct.IsCancellationRequested) PresNote(msg);
             }), ct);
         }
         catch (OperationCanceledException)
@@ -164,13 +172,13 @@ public partial class MainWindow
         }
         catch (PresentationException ex)
         {
-            if (!ct.IsCancellationRequested) PresStatus.Text = ex.Message;
+            if (!ct.IsCancellationRequested) PresNote(ex.Message);
             return;
         }
         catch (Exception ex)
         {
             Storage.Log("Open presentation failed: " + ex);
-            if (!ct.IsCancellationRequested) PresStatus.Text = "Could not open this file: " + ex.Message;
+            if (!ct.IsCancellationRequested) PresNote("Could not open this file: " + ex.Message);
             return;
         }
         if (ct.IsCancellationRequested) return;
@@ -189,7 +197,7 @@ public partial class MainWindow
         foreach (var it in items) _pages.Add(it);
         MarkLivePage();
         UpdatePresUi();
-        PresStatus.Text = $"{src.Count} page(s). Click a page to put it on the screen. BACK and NEXT (or the arrow keys) move through the pages.";
+        PresNote(null);
 
         // Small pictures of every page, drawn one after another in the background.
         for (int i = 0; i < items.Count; i++)
@@ -241,7 +249,6 @@ public partial class MainWindow
             _stage.ShowSlide(image);
             MarkLivePage();
             UpdatePresUi();
-            Status($"On screen: {file.Name}, page {index + 1} of {src.Count}");
             _ = PrefetchAsync(file, src, index + 1, w, h);
         }
         catch (Exception ex)
@@ -273,14 +280,12 @@ public partial class MainWindow
 
     private void PresStep(int delta)
     {
-        var src = _liveSource ?? _browseSource;
-        var file = _liveSource != null ? _liveFile : _browseFile;
-        if (src == null)
-        {
-            Status("Open a presentation first (Presentations tab).");
-            return;
-        }
-        int index = _liveSource == null ? 0 : _slideIndex + delta;
+        // Carry on with the pages that are (or were last) on the screen, unless another file has been opened since.
+        bool resume = _liveSource != null && (_stage.HasSlide || _browseSource == null || ReferenceEquals(_liveSource, _browseSource));
+        var src = resume ? _liveSource : _browseSource;
+        var file = resume ? _liveFile : _browseFile;
+        if (src == null) return;
+        int index = resume ? _slideIndex + delta : 0;
         index = Math.Clamp(index, 0, src.Count - 1);
         _ = ShowPageAsync(file, src, index);
     }
@@ -292,9 +297,6 @@ public partial class MainWindow
         if (src == null) return;
         _ = ShowPageAsync(file, src, last ? src.Count - 1 : 0);
     }
-
-    private void PresBack_Click(object sender, RoutedEventArgs e) => PresStep(-1);
-    private void PresNext_Click(object sender, RoutedEventArgs e) => PresStep(+1);
 
     private void PresClose_Click(object sender, RoutedEventArgs e) => CloseSlide();
 
@@ -316,15 +318,7 @@ public partial class MainWindow
     private void UpdatePresUi()
     {
         bool onScreen = _stage.HasSlide && _liveSource != null && _liveFile != null;
-        string text = onScreen
-            ? $"Page {_slideIndex + 1} of {_liveSource.Count}  ·  {_liveFile.Name}"
-            : "No slide on screen";
-        PresPageText.Text = text;
-        RPageText.Text = text;
-
-        bool canStep = (_liveSource ?? _browseSource) != null;
-        PresBackBtn.IsEnabled = PresNextBtn.IsEnabled = canStep;
-        RBackBtn.IsEnabled = RNextBtn.IsEnabled = canStep;
-        RCloseBtn.IsEnabled = onScreen;
+        LivePageText.Text = onScreen ? $"Page {_slideIndex + 1} of {_liveSource.Count}  ·  {_liveFile.Name}" : "";
+        PresCloseBtn.Visibility = onScreen ? Visibility.Visible : Visibility.Collapsed;
     }
 }

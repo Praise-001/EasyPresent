@@ -1,19 +1,15 @@
 # EasyPresent
 
-Lyrics, scripture and backgrounds on a projector, from a Windows laptop.
+Lyrics, scripture, backgrounds and announcements on a projector, from a Windows laptop.
 
-**Download:** go to *Releases* and get `EasyPresent-Setup.exe`, the installer.
-Windows 10 or 11, 64-bit. Nothing else needs installing.
+**Download:** [EasyPresent-Setup.exe](https://github.com/Praise-001/EasyPresent/releases/latest/download/EasyPresent-Setup.exe)
+(Windows 10 or 11, 64-bit). Nothing else needs installing. After that, EasyPresent offers new versions by itself.
 
-## Publishing a new version (maintainer)
+## Publishing a new version
 
-1. Commit and push to GitHub.
-2. `git tag v1.0.1` then `git push origin v1.0.1`
-3. GitHub Actions builds `EasyPresent-Setup.exe` and attaches it to the release (see `.github/workflows/release.yml`).
+1. Upload the changed files into the right folders under `EasyPresent/`.
+2. **Actions > Build installer > Run workflow** builds a test installer without publishing anything.
+3. When it works, publish a release with a new lowercase tag, one number higher (`v1.0.9`). GitHub builds `EasyPresent-Setup.exe`
+   and attaches it. From then on every installed copy offers it to its user. What you write in the release is what "What is new" opens.
 
-`docs/index.html` is a small download page. In the repository settings, turn on GitHub Pages for the `/docs` folder
-and the page links straight to the newest installer.
-
-## Building on your own computer
-
-`run.bat` runs it, `publish.bat` makes a folder, `make-installer.bat` makes the installer (needs Inno Setup).
+Parts made by others: see `EasyPresent/THIRD-PARTY-NOTICES.txt`.

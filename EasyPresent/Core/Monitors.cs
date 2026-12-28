@@ -14,7 +14,7 @@ public sealed class MonitorInfo
     public int Number { get; init; }
 
     public override string ToString() =>
-        $"Screen {Number}  ({Width}×{Height}){(IsPrimary ? "  · this laptop / main" : "  · external")}";
+        $"Screen {Number}  ·  {Width}×{Height}{(IsPrimary ? "  ·  this laptop" : "")}";
 }
 
 /// <summary>Lists screens with plain Win32 calls (no WinForms dependency).</summary>

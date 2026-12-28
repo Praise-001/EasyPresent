@@ -31,6 +31,8 @@ public sealed class BibleSource
 {
     public string Abbr { get; init; } = "";
     public string Path { get; init; } = "";
+    /// <summary>Shown when the mouse rests on the version.</summary>
+    public string FullName => BibleCatalog.VersionNames.TryGetValue(Abbr, out var name) ? name : Abbr;
     public override string ToString() => Abbr;
 }
 
@@ -47,6 +49,21 @@ public sealed record BibleRef(int BookIndex, int Chapter, List<int> Verses);
 /// <summary>Book names and the short forms people type (jn, 1 cor, ps ...).</summary>
 public static class BibleCatalog
 {
+    /// <summary>The Bibles that come with the app (see THIRD-PARTY-NOTICES.txt for where they are from).</summary>
+    public static readonly Dictionary<string, string> VersionNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["AKJV"] = "American King James Version",
+        ["ASV"] = "American Standard Version (1901)",
+        ["BBE"] = "Bible in Basic English",
+        ["BSB"] = "Berean Standard Bible",
+        ["DARBY"] = "Darby Bible",
+        ["KJV"] = "King James Version",
+        ["NHEB"] = "New Heart English Bible",
+        ["WBS"] = "Webster Bible (1833)",
+        ["WEB"] = "World English Bible",
+        ["YLT"] = "Young's Literal Translation",
+    };
+
     private static readonly string[] Table =
     {
         "Genesis|gen ge gn", "Exodus|exo ex exod", "Leviticus|lev le lv", "Numbers|num nu nm nb",

@@ -14,16 +14,22 @@ public static class ThemeManager
 {
     private static readonly (string Key, string Light, string Dark)[] Colours =
     {
-        ("AppBg",         "#F3F4F6", "#1E1F24"),
-        ("PanelBg",       "#FFFFFF", "#2A2C33"),
-        ("PanelBorder",   "#D5D9E0", "#3C3F48"),
-        ("SidebarBg",     "#EEF0F4", "#24262C"),
-        ("ToolbarBg",     "#E9ECF1", "#2F3138"),
-        ("TextPrimary",   "#1F2937", "#E5E7EB"),
-        ("TextMuted",     "#6B7280", "#9CA3AF"),
-        ("Accent",        "#3D5AFE", "#8AA0FF"),
-        ("ControlBg",     "#E4E7EC", "#3A3D46"),
-        ("ControlBorder", "#B8BEC8", "#555964"),
+        ("AppBg",        "#F1F3F7", "#15171C"),
+        ("PanelBg",      "#FFFFFF", "#1E2127"),
+        ("PanelBorder",  "#DCE0E8", "#30343D"),
+        ("SidebarBg",    "#F7F8FB", "#1A1C22"),
+        ("TextPrimary",  "#1B2330", "#E6E8EC"),
+        ("TextMuted",    "#667085", "#98A0AE"),
+        ("Accent",       "#3D5AFE", "#8AA0FF"),
+        ("OnAccent",     "#FFFFFF", "#10142A"),
+        ("AccentSoft",   "#E8ECFF", "#2A3152"),
+        ("ControlBg",    "#FFFFFF", "#282C34"),
+        ("ControlBorder","#C9CFDA", "#474D59"),
+        ("Hover",        "#EEF1F6", "#2B2F38"),
+        ("Live",         "#15803D", "#1F8A48"),
+        ("LiveSoft",     "#E7F6EC", "#1B3325"),
+        ("Danger",       "#C62828", "#D23F44"),
+        ("Warn",         "#B45309", "#B8641B"),
     };
 
     private static string _mode = "Light";

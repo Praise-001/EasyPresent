@@ -76,7 +76,7 @@ public partial class MainWindow
             _searchBusy = true;
             BibleSearchList.ItemsSource = null;
             _searchBusy = false;
-            BibleSearchHeader.Text = "KEEP TYPING (AT LEAST 3 LETTERS)";
+            BibleSearchHeader.Text = "Keep typing";
             return;
         }
 
@@ -88,8 +88,8 @@ public partial class MainWindow
         BibleSearchList.ItemsSource = hits;
         _searchBusy = false;
         BibleSearchHeader.Text = hits.Count == 0
-            ? $"NO MATCH IN {_bible.Abbr}. TRY FEWER OR DIFFERENT WORDS"
-            : $"{hits.Count}{(more ? "+" : "")} {(hits.Count == 1 ? "MATCH" : "MATCHES")} IN {_bible.Abbr}";
+            ? $"No match in {_bible.Abbr}"
+            : $"{hits.Count}{(more ? "+" : "")} {(hits.Count == 1 ? "match" : "matches")} in {_bible.Abbr}";
     }
 
     private void FocusFirstSearchHit()
