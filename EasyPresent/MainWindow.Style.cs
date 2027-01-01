@@ -52,6 +52,7 @@ public partial class MainWindow
         BuildGlitchPage();
         BuildBlackPage();
         AddNavGroup("App");
+        BuildLinkPage();
         BuildAppearancePage();
         BuildAboutPage();
         StyleNav.SelectedIndex = 1; // the first page, under the first heading

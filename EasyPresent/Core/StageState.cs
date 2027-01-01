@@ -116,16 +116,28 @@ public sealed class StageState
     public bool TextVisible { get; private set; } = true;
     public bool GlitchEnabled { get; private set; }
 
-    public bool Loop { get; set; } = true;
+    private bool _loop = true;
+    public bool Loop
+    {
+        get => _loop;
+        set
+        {
+            _loop = value;
+            Sent?.Invoke();
+        }
+    }
     public bool VideoFill { get; set; } = true;
     /// <summary>The file being played: the video itself, or the MP4 copy made of it.</summary>
     public string VideoPath { get; private set; }
     /// <summary>The video that was chosen.</summary>
     public string VideoSource { get; private set; }
     public bool HasVideo { get; private set; }
+    /// <summary>True once Windows has opened the video, so that its position means something.</summary>
+    public bool VideoReady { get; private set; }
 
     /// <summary>A still picture used as the background instead of a video.</summary>
     public ImageSource Image { get; private set; }
+    public string ImagePath { get; private set; }
     public bool HasImage => Image != null;
     public bool HasBackground => HasVideo || HasImage;
 
@@ -147,6 +159,19 @@ public sealed class StageState
     public bool HasLogo => LogoImage != null || LogoIsVideo;
     public event Action LogoChanged;
 
+    // ------------------------------------------------------------------ for a second laptop (see MainWindow.Link.cs)
+    /// <summary>The audience is about to see something different. Raised at once, before any fade has run, so a second laptop is not behind.</summary>
+    public event Action Sent;
+    /// <summary>Goes up each time words are put on the screen.</summary>
+    public int TextNumber { get; private set; }
+    public int LookNumber { get; private set; }
+    public int GlitchNumber { get; private set; }
+    /// <summary>The words that were asked for, even while the old ones are still fading out.</summary>
+    public string WantedText => _pendingText;
+    public string WantedRef => _pendingRef;
+    public bool WantedScripture => _pendingScripture;
+    public bool WentBack { get; private set; }
+
     // ------------------------------------------------------------------ fade to black
     /// <summary>True while the screen is faded to black. The sound fades out with it and comes back with it.</summary>
     public bool Blackout { get; private set; }
@@ -162,6 +187,7 @@ public sealed class StageState
         Blackout = on;
         FadeVolume(on);
         BlackChanged?.Invoke();
+        Sent?.Invoke();
     }
 
     /// <summary>Sets the video volume. While the screen is black the new level is kept for when it comes back.</summary>
@@ -251,6 +277,7 @@ public sealed class StageState
                 OnVideoFailed(null);
                 return;
             }
+            VideoReady = HasVideo;
             VideoChanged?.Invoke();
         };
         _openWatch.Tick += (_, _) =>
@@ -272,6 +299,7 @@ public sealed class StageState
             {
                 IsPlaying = false;
                 VideoChanged?.Invoke();
+                Sent?.Invoke();
             }
         };
         Player.MediaFailed += (_, e) => OnVideoFailed(e.ErrorException?.Message);
@@ -285,6 +313,7 @@ public sealed class StageState
         HasVideo = false;
         IsPlaying = false;
         VideoChanged?.Invoke();
+        Sent?.Invoke();
 
         string source = VideoSource;
         if (!string.IsNullOrEmpty(source) && VideoConverter.Available)
@@ -324,7 +353,11 @@ public sealed class StageState
         _pendingText = text;
         _pendingRef = reference;
         _pendingScripture = scripture;
-        if (!already) Change(back);
+        if (already) return;
+        TextNumber++;
+        WentBack = back;
+        Sent?.Invoke();
+        Change(back);
     }
 
     /// <summary>Plays the transition again on what is showing, so a new choice can be seen. False when there is nothing to show it on.</summary>
@@ -440,6 +473,7 @@ public sealed class StageState
     {
         if (TextVisible == visible) return;
         TextVisible = visible;
+        Sent?.Invoke();
         _fadingOut = false;
         DropLeaving();
         if (_pendingText != DisplayedText || _pendingRef != DisplayedRef || _pendingScripture != IsScripture) ApplyText();
@@ -513,6 +547,7 @@ public sealed class StageState
 
     private void OnAlertChanged()
     {
+        Sent?.Invoke();
         var now = Alert.On ? (true, Alert.AtTop, Alert.Height) : (false, false, 0.0);
         if (now == _alertPlace) return; // only the colour, speed or words changed: nothing has to make room
         _alertPlace = now;
@@ -521,6 +556,8 @@ public sealed class StageState
 
     public void NotifyStyleChanged()
     {
+        LookNumber++;
+        Sent?.Invoke();
         StyleChanged?.Invoke();
         Glitch.Invalidate();
     }
@@ -529,6 +566,7 @@ public sealed class StageState
     {
         if (GlitchEnabled == on) return;
         GlitchEnabled = on;
+        Sent?.Invoke();
         GlitchModeChanged?.Invoke();
         UpdateEngineRunning();
     }
@@ -536,6 +574,8 @@ public sealed class StageState
     /// <param name="layoutChanged">True if font/size changed (needs re-render), false for colour-only changes.</param>
     public void NotifyGlitchSettingsChanged(bool layoutChanged)
     {
+        GlitchNumber++;
+        Sent?.Invoke();
         if (layoutChanged) Glitch.Invalidate(); else Glitch.InvalidateColors();
         GlitchSettingsChanged?.Invoke();
     }
@@ -543,6 +583,7 @@ public sealed class StageState
     public void ShowSlide(ImageSource page)
     {
         Slide = page;
+        Sent?.Invoke();
         SlideChanged?.Invoke();
         UpdateEngineRunning();
     }
@@ -551,6 +592,7 @@ public sealed class StageState
     {
         if (Slide == null) return;
         Slide = null;
+        Sent?.Invoke();
         SlideChanged?.Invoke();
         UpdateEngineRunning();
     }
@@ -591,6 +633,7 @@ public sealed class StageState
         LogoImage = image;
         LogoIsVideo = isVideo;
         LogoPath = string.IsNullOrWhiteSpace(path) ? null : path;
+        Sent?.Invoke();
         if (!HasLogo) LogoActive = false;
         if (LogoActive && LogoIsVideo) StartLogoVideo();
         UpdateEngineRunning();
@@ -603,6 +646,7 @@ public sealed class StageState
         if (on && !HasLogo) return false;
         if (LogoActive == on) return true;
         LogoActive = on;
+        Sent?.Invoke();
         if (on)
         {
             if (LogoIsVideo) StartLogoVideo();
@@ -673,15 +717,18 @@ public sealed class StageState
         string play = VideoConverter.IsConvertedFile(path) ? path : VideoConverter.Cached(path) ?? path;
 
         Image = null;
+        ImagePath = null;
         VideoSource = path;
         VideoPath = play;
         HasVideo = true;
+        VideoReady = false;
         _openWatch.Stop();
         _openWatch.Start();
         Player.Open(new Uri(play, UriKind.Absolute));
         Player.Play();
         IsPlaying = true;
         VideoChanged?.Invoke();
+        Sent?.Invoke();
     }
 
     /// <summary>Shows a picture as the background (throws if the file cannot be read as an image).</summary>
@@ -702,7 +749,9 @@ public sealed class StageState
         HasVideo = false;
         IsPlaying = false;
         Image = bmp;
+        ImagePath = path;
         VideoChanged?.Invoke();
+        Sent?.Invoke();
     }
 
     public void ClearVideo()
@@ -710,12 +759,14 @@ public sealed class StageState
         Player.Stop();
         Player.Close();
         Image = null;
+        ImagePath = null;
         VideoPath = null;
         VideoSource = null;
         _openWatch.Stop();
         HasVideo = false;
         IsPlaying = false;
         VideoChanged?.Invoke();
+        Sent?.Invoke();
     }
 
     public void TogglePlay()
@@ -724,12 +775,14 @@ public sealed class StageState
         if (IsPlaying) Player.Pause(); else Player.Play();
         IsPlaying = !IsPlaying;
         VideoChanged?.Invoke();
+        Sent?.Invoke();
     }
 
     public void SetVideoFill(bool fill)
     {
         VideoFill = fill;
         VideoChanged?.Invoke();
+        Sent?.Invoke();
     }
 
     // ------------------------------------------------------------------ size
@@ -743,6 +796,7 @@ public sealed class StageState
         StageHeight = height;
         Alert.SetStage(width, height);
         StageSizeChanged?.Invoke();
+        Sent?.Invoke();
         Glitch.Invalidate();
     }
 }

@@ -25,6 +25,8 @@ public sealed class AlertBar : Animatable
     public bool On { get; private set; }
     public string Text { get; private set; } = "";
     public double TextHeight { get; private set; }
+    /// <summary>Goes up each time an announcement is started.</summary>
+    public int Number { get; private set; }
 
     /// <summary>Left edge of the words, in stage pixels.</summary>
     public double X { get => (double)GetValue(XProperty); set => SetValue(XProperty, value); }
@@ -47,6 +49,7 @@ public sealed class AlertBar : Animatable
         Text = string.Join("     •     ", (text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (Text.Length == 0) return;
         On = true;
+        Number++;
         Move(0);
         FadeTo(1, null);
         Changed?.Invoke();

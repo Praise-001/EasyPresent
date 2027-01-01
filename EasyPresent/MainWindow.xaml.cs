@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private List<MonitorInfo> _monitors = new();
     private OutputWindow _output;
     private string _outputDevice;
+    private bool _outputOverWindow; // it covers this window (only on a second laptop that receives)
     private Song _liveSong;
     private int _liveIndex = -1;
 
@@ -111,6 +112,7 @@ public partial class MainWindow : Window
         InitAssets();
         InitBible();
         InitAlert();
+        InitLink();
         BuildStyleTab();
         BuildMediaMenus();
         RefreshMonitors();
@@ -143,6 +145,7 @@ public partial class MainWindow : Window
             UseMediaItem(item, fromUser: false);
         }
 
+        LinkAtStart();
         _ = LookForUpdateQuietlyAsync();
     }
 
@@ -213,11 +216,13 @@ public partial class MainWindow : Window
     {
         try
         {
+            bool offer = _videosDirty || _settingsDirty;
             if (_songsDirty) { Storage.Save("songs.json", new SongBook { Songs = _songs.ToList() }); _songsDirty = false; }
             if (_videosDirty) { Storage.Save("videos.json", new VideoLibrary { Videos = _media.ToList() }); _videosDirty = false; }
             if (_presDirty) { Storage.Save("presentations.json", new PresentationLibrary { Items = _presentations.ToList() }); _presDirty = false; }
             if (_assetsDirty) { Storage.Save("assets.json", new AssetLibrary { Folders = _assetFolders.ToList() }); _assetsDirty = false; }
             if (_settingsDirty) { Storage.Save("settings.json", _settings); _settingsDirty = false; }
+            if (offer) OfferLinkLibrary(); // new media or backgrounds: the second laptop gets them ahead of time
         }
         catch (Exception ex)
         {
@@ -239,6 +244,7 @@ public partial class MainWindow : Window
         SaveAll();
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        EndLink();
         _output?.Close();
         _stage.Glitch.SetRunning(false);
         _stage.Player.Close();
@@ -410,6 +416,11 @@ public partial class MainWindow : Window
     // =====================================================================
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_remote != null)
+        {
+            FollowKey(e); // the main laptop is in charge
+            return;
+        }
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             switch (e.Key)
@@ -527,6 +538,7 @@ public partial class MainWindow : Window
     private void ToggleMute(bool fromButton = false)
     {
         _stage.Player.IsMuted = !_stage.Player.IsMuted;
+        if (_remote != null) _remote.Player.IsMuted = _stage.Player.IsMuted;
         _settings.Muted = _stage.Player.IsMuted;
         MarkSettingsDirty();
         SyncToggles();
@@ -547,12 +559,15 @@ public partial class MainWindow : Window
         PresentBtn.IsChecked = _output != null;
         PresentBtn.Content = _output != null ? "Presenting" : "Present";
         PreviewFrame.SetResourceReference(Border.BorderBrushProperty, _output != null ? "Live" : "ControlBorder");
-        TextBtn.IsChecked = _stage.TextVisible;
-        GlitchBtn.IsChecked = _stage.GlitchEnabled;
+        var shown = _remote ?? _stage;
+        TextBtn.IsChecked = shown.TextVisible;
+        GlitchBtn.IsChecked = shown.GlitchEnabled;
         MuteBtn.IsChecked = _stage.Player.IsMuted;
-        LogoBtn.IsChecked = _stage.LogoActive;
-        BlackBtn.IsChecked = _stage.Blackout;
-        AlertBtn.IsChecked = _stage.Alert.On;
+        LogoBtn.IsChecked = shown.LogoActive;
+        BlackBtn.IsChecked = shown.Blackout;
+        AlertBtn.IsChecked = shown.Alert.On;
+        LinkBtn.IsChecked = _sending || _receiver != null;
+        Monitors.KeepAwake(_output != null || _sending || _receiver != null);
     }
 
     private void GlitchMore_Click(object sender, RoutedEventArgs e) =>
@@ -578,11 +593,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool windowed = m.IsPrimary; // never cover the control panel
-        _stage.SetStageSize(windowed ? 1920 : m.Width, windowed ? 1080 : m.Height);
+        // Never cover the control panel. A second laptop that only receives has no need for it: there the picture fills its screen.
+        bool following = _remote != null;
+        bool windowed = m.IsPrimary && !following;
+        if (!following) _stage.SetStageSize(windowed ? 1920 : m.Width, windowed ? 1080 : m.Height);
 
         _outputDevice = m.Device;
-        var win = new OutputWindow(_stage, m, windowed);
+        _outputOverWindow = following && m.IsPrimary;
+        var win = new OutputWindow(_remote ?? _stage, m, windowed);
         _output = win;
         win.Closed += (_, _) =>
         {
@@ -879,7 +897,7 @@ public partial class MainWindow : Window
 
     private void UpdateVideoUi()
     {
-        PlayBtn.IsEnabled = _stage.HasVideo;
+        PlayBtn.IsEnabled = _stage.HasVideo && _remote == null;
         PlayBtn.Content = _stage.IsPlaying ? "\uE769" : "\uE768"; // pause / play
     }
 
@@ -891,6 +909,7 @@ public partial class MainWindow : Window
         VolumeSlider.ValueChanged += (_, _) =>
         {
             _stage.SetVolume(VolumeSlider.Value);
+            _remote?.SetVolume(VolumeSlider.Value);
             _settings.Volume = VolumeSlider.Value;
             MarkSettingsDirty();
         };

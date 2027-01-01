@@ -51,10 +51,16 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\EasyPresent.exe"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\EasyPresent.exe"; Tasks: desktopicon
 
 [Run]
+; Lets a second laptop on the same network reach this one (the Link button). Only the local network, never the internet.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""EasyPresent"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""EasyPresent"" dir=in action=allow program=""{app}\EasyPresent.exe"" enable=yes profile=any remoteip=localsubnet"; Flags: runhidden
 ; After a normal install: the tick box on the last page.
 Filename: "{app}\EasyPresent.exe"; Description: "Start EasyPresent"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; After an update from inside the app: open it again by itself.
 Filename: "{app}\EasyPresent.exe"; Flags: nowait skipifnotsilent runasoriginaluser
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""EasyPresent"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
 
 [Code]
 // An update is started by EasyPresent itself, which then closes. Give it a moment to save and go.

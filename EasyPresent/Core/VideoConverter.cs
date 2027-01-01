@@ -68,6 +68,14 @@ public static class VideoConverter
         }
     }
 
+    /// <summary>The file that really plays: the picture or video itself, or its MP4 copy. Null while that copy has not been made yet.</summary>
+    public static string ReadyToPlay(string path)
+    {
+        string ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+        if (MediaItem.ImageExts.Contains(ext)) return path;
+        return Cached(path) ?? (PlaysAlready.Contains(ext) ? path : null);
+    }
+
     /// <summary>
     /// Makes the MP4 copy and returns its path, or throws with a readable reason. Asking twice for the same video joins the work
     /// that is already going on. "full" ignores the quick route and any earlier copy. Progress is 0 to 100.

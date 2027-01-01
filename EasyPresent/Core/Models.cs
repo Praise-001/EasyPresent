@@ -322,8 +322,31 @@ public sealed class AlertSettings
     public int Times { get; set; }
 }
 
+/// <summary>Showing the same thing on a second laptop.</summary>
+public sealed class LinkSettings
+{
+    /// <summary>Send (the main laptop), Receive (the second one), or empty until it has been chosen.</summary>
+    public string Role { get; set; } = "";
+    /// <summary>Tells this laptop from others that have the same name.</summary>
+    public string Id { get; set; } = "";
+    /// <summary>The code this laptop shows when it sends.</summary>
+    public string Code { get; set; } = "";
+    /// <summary>True: the second screen goes black while sending is off. False: it keeps the last slide.</summary>
+    public bool BlackWhenOff { get; set; }
+    /// <summary>Turn the link on when the app opens.</summary>
+    public bool AtStart { get; set; }
+
+    // The main laptop that this one received from last time.
+    public string MainId { get; set; } = "";
+    public string MainName { get; set; } = "";
+    public string MainCode { get; set; } = "";
+    /// <summary>The main laptop's address, typed by hand when it cannot be found.</summary>
+    public string Address { get; set; } = "";
+}
+
 public sealed class AppSettings
 {
+    public LinkSettings Link { get; set; } = new();
     public AlertSettings Alert { get; set; } = new();
     /// <summary>True once the starter backgrounds have been added to Assets (so that removing them is remembered).</summary>
     public bool StarterAdded { get; set; }

@@ -274,7 +274,7 @@ public partial class MainWindow
     private async Task PrefetchAsync(PresentationFile file, IPageSource src, int index, int w, int h)
     {
         if (index >= src.Count) return;
-        try { await GetPageImageAsync(file, src, index, w, h); }
+        try { SendPageAhead(await GetPageImageAsync(file, src, index, w, h)); }
         catch { /* not important */ }
     }
 

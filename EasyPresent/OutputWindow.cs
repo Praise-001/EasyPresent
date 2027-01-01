@@ -46,6 +46,8 @@ public sealed class OutputWindow : Window
             Topmost = true;
             Cursor = Cursors.None;
             AllowsTransparency = false;
+            // On a laptop with only one screen this covers everything: a double-click takes it away, like Esc.
+            if (monitor.IsPrimary) MouseDoubleClick += (_, _) => Close();
         }
 
         _view = new StageView(stage);

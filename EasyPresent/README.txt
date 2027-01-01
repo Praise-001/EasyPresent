@@ -55,6 +55,22 @@ HOW IT WORKS
   Transitions: None, Fade, Dissolve, Slide, Push, Rise, Zoom, from 0.1 to 3 seconds. Preview shows one on the laptop.
 - Only one screen connected? Present opens the output in a normal window so you can still test.
 
+TWO LAPTOPS, ONE PERSON (the Link button)
+  Everything the main laptop shows also appears on a second laptop, at the same moment: words, Bible, backgrounds, pages,
+  logo, announcements and fade to black. Both need this version of EasyPresent and the same Wi-Fi, phone hotspot or
+  network cable. No internet is needed.
+  1. Main laptop: press Link, choose Sends. It shows a 6-digit code.
+  2. Second laptop: press Link, choose Receives, type the code, press Receive. The picture then fills its screen.
+  The code is only needed once. After that one press on Link is enough.
+- Link on the main laptop turns sending off and on. While it is off, the second screen keeps the last slide, or goes black:
+  Settings > Two laptops.
+- The first time a background is used it is copied to the second laptop. After that it starts there at once.
+  What is in the Media tab is copied ahead of time, so put long videos there before the service.
+- If the connection drops, the second screen keeps the last slide and connects again by itself.
+- On the second laptop: Esc leaves the full screen (when it has no other screen), Present brings it back, Ctrl+M turns its sound on or off.
+- Main laptop not found? Some guest Wi-Fi keeps laptops apart. Use a phone hotspot or a cable, or type the main laptop's
+  address in Settings > Two laptops.
+
 UPDATES
   EasyPresent looks for a newer version when it starts, and shows a bar at the top when there is one. Press Update:
   it downloads, closes, updates and opens again. Your songs and settings are kept. Nothing happens while you are presenting.
@@ -69,6 +85,7 @@ WHERE YOUR DATA IS
   %AppData%\EasyPresent\Bibles\       Bibles you imported
   %AppData%\EasyPresent\settings.json  styles and glitch settings
   %AppData%\EasyPresent\cache\            converted PowerPoint pages (safe to delete)
+  %AppData%\EasyPresent\linked\           backgrounds copied from the main laptop (safe to delete)
   %AppData%\EasyPresent\errors.log     only if something went wrong
 
 TIPS FOR SMOOTHNESS
